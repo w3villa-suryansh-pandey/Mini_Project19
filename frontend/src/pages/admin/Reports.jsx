@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from 'react'
 import AccountBadge from '../../components/AccountBadge.jsx'
 import AdminSidebar from '../../components/AdminSidebar.jsx'
 import { getAdminReport } from '../../services/api.js'
+import { downloadAdminReportsPdf } from '../../utils/adminReportsPdf.js'
 
 const PERIODS = [
   { key: 'week', label: 'Weekly' },
@@ -37,6 +38,8 @@ function Reports() {
   const [report, setReport] = useState(null)
   const [isLoading, setIsLoading] = useState(true)
   const [error, setError] = useState('')
+  const [isExporting, setIsExporting] = useState(false)
+  const [exportError, setExportError] = useState('')
 
   useEffect(() => {
     let isCurrent = true
@@ -48,6 +51,22 @@ function Reports() {
       .finally(() => { if (isCurrent) setIsLoading(false) })
     return () => { isCurrent = false }
   }, [period])
+
+  async function exportAllPeriods() {
+    if (!report || isLoading || isExporting) return
+    setIsExporting(true)
+    setExportError('')
+    try {
+      const allReports = await Promise.all(PERIODS.map(({ key }) => (
+        key === report.period ? Promise.resolve(report) : getAdminReport(key)
+      )))
+      await downloadAdminReportsPdf(allReports)
+    } catch (exportLoadError) {
+      setExportError(exportLoadError.message || 'Could not create the PDF report.')
+    } finally {
+      setIsExporting(false)
+    }
+  }
 
   const selectedMetric = METRICS.find((item) => item.key === metric) || METRICS[0]
   const chart = useMemo(() => {
@@ -90,12 +109,18 @@ function Reports() {
         <div className="admin-content admin-reports-content">
           <div className="admin-page-heading">
             <div><p className="admin-eyebrow">BUSINESS INSIGHTS</p><h1>Reports</h1><p>Track user growth, subscriptions, and revenue.</p></div>
-            <div className="report-period-switch" role="group" aria-label="Report period">
-              {PERIODS.map((item) => <button type="button" key={item.key} className={period === item.key ? 'active' : ''} aria-pressed={period === item.key} onClick={() => setPeriod(item.key)}>{item.label}</button>)}
+            <div className="report-heading-actions">
+              <div className="report-period-switch" role="group" aria-label="Report period">
+                {PERIODS.map((item) => <button type="button" key={item.key} className={period === item.key ? 'active' : ''} aria-pressed={period === item.key} onClick={() => setPeriod(item.key)}>{item.label}</button>)}
+              </div>
+              <button className="report-export-button" type="button" onClick={exportAllPeriods} disabled={isLoading || isExporting || !report}>
+                {isExporting ? 'Creating PDF…' : '↓ Download PDF'}
+              </button>
             </div>
           </div>
 
           {error && <p className="admin-inline-notice" role="alert">{error}</p>}
+          {exportError && <p className="admin-inline-notice" role="alert">{exportError}</p>}
 
           <section className="report-summary-grid" aria-label={`${periodLabel} summary`} aria-busy={isLoading}>
             <article className="report-summary-card violet"><span className="report-summary-icon" aria-hidden="true">♙</span><p>Active users</p><strong>{isLoading ? '—' : numberFormat.format(summary.activeUsers)}</strong><small>Active accounts joined in this period</small></article>

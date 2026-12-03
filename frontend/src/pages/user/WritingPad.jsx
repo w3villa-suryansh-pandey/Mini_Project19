@@ -1,5 +1,4 @@
 import { useEffect, useRef, useState } from 'react'
-import WorkspaceHeader from '../../components/WorkspaceHeader.jsx'
 import { FeatureAccessNotice, useFeatureAccess } from '../../utils/featureAccess.jsx'
 import { loadFeatureWork, saveFeatureWork } from '../../utils/featureWork.js'
 
@@ -252,7 +251,6 @@ function WritingPad() {
 
 	return (
 		<main className="dashboard-layout writing-pad-page">
-			<WorkspaceHeader active="writing-pad" />
 			<section className="dashboard-content">
 
 				<div className="document-editor-main">

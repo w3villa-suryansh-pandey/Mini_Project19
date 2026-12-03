@@ -137,7 +137,6 @@ function Users() {
 				<div className="admin-content">
 					<div className="admin-page-heading compact">
 						<div><p className="admin-eyebrow">ACCOUNT MANAGEMENT</p><h1>Users</h1><p>Search, filter, and review workspace accounts.</p></div>
-						<button className="admin-primary-button" type="button" onClick={() => window.alert('User invitations are not connected yet.')}>＋ Invite user</button>
 					</div>
 
 					<section className="admin-panel users-panel">

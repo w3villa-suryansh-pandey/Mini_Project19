@@ -1,5 +1,4 @@
 import { useEffect, useRef, useState } from 'react'
-import WorkspaceHeader from '../../components/WorkspaceHeader.jsx'
 import { convertDocxToPdf } from '../../utils/docxToPdf.js'
 import { FeatureAccessNotice, useFeatureAccess } from '../../utils/featureAccess.jsx'
 import { loadFeatureWork, saveFeatureWork } from '../../utils/featureWork.js'
@@ -7,6 +6,7 @@ import { loadFeatureWork, saveFeatureWork } from '../../utils/featureWork.js'
 
 const MAX_FILE_SIZE = 100 * 1024 * 1024
 const MAX_IMAGE_PIXELS = 25 * 1000 * 1000
+const CONVERSION_ANIMATION_MS = 2400
 const IMAGE_ACCEPT = 'image/jpeg,image/png,image/webp,image/bmp,image/svg+xml,.jpg,.jpeg,.png,.webp,.bmp,.svg'
 const IMAGE_EXTENSIONS = /\.(jpe?g|png|webp|bmp|svg)$/i
 const DOCX_EXTENSIONS = /\.docx$/i
@@ -30,6 +30,32 @@ function formatFileSize(size) {
 
 function baseName(fileName) {
 	return fileName.replace(/\.[^.]+$/, '') || 'converted-file'
+}
+
+function getFileTypeLabel(file) {
+	const extension = file.name.split('.').pop()
+	return extension && extension !== file.name ? extension.toUpperCase() : 'FILE'
+}
+
+function waitForConversionAnimation(startedAt) {
+	if (window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) return Promise.resolve()
+	const remaining = CONVERSION_ANIMATION_MS - (performance.now() - startedAt)
+	return new Promise((resolve) => window.setTimeout(resolve, Math.max(0, remaining)))
+}
+
+function ConverterEnvelope({ label, fileType }) {
+	return (
+		<div className="converter-envelope-side">
+			<span>{label}</span>
+			<div className="converter-envelope">
+				<svg viewBox="0 0 140 100">
+					<path className="converter-envelope-body" d="M8 24 70 68l62-44v62a8 8 0 0 1-8 8H16a8 8 0 0 1-8-8z" />
+					<path className="converter-envelope-flap" d="m8 24 62 45 62-45M8 86l43-37m81 37L89 49" />
+				</svg>
+				<strong>{fileType}</strong>
+			</div>
+		</div>
+	)
 }
 
 function isSupportedImage(file) {
@@ -181,31 +207,39 @@ function FileConverter() {
 	const fileInputRef = useRef(null)
 	const workRestoredRef = useRef(false)
 	const outputUrlsRef = useRef([])
-	const [mode, setMode] = useState('images-to-pdf')
+	const [mode, setMode] = useState(null)
 	const [format, setFormat] = useState('png')
 	const [quality, setQuality] = useState(0.85)
 	const [files, setFiles] = useState([])
 	const [outputs, setOutputs] = useState([])
+	const [previousOutputs, setPreviousOutputs] = useState([])
 	const [isConverting, setIsConverting] = useState(false)
 	const [isDragging, setIsDragging] = useState(false)
 	const [notice, setNotice] = useState('')
-	const workSnapshotRef = useRef({ mode, format, quality, files, outputs })
-	workSnapshotRef.current = { mode, format, quality, files, outputs }
+	const workSnapshotRef = useRef({ mode, format, quality, files, outputs, previousOutputs })
+
+	useEffect(() => {
+		workSnapshotRef.current = { mode, format, quality, files, outputs, previousOutputs }
+	}, [files, format, mode, outputs, previousOutputs, quality])
 
 	useEffect(() => {
 		let current = true
 		loadFeatureWork('file-converter').then((saved) => {
 			if (!current || !saved) return
-			setMode(saved.mode || 'images-to-pdf')
+			const restoredMode = CONVERSION_MODES.some((item) => item.id === saved.mode) ? saved.mode : null
+			setMode(restoredMode)
 			setFormat(saved.format || 'png')
 			setQuality(saved.quality ?? 0.85)
-			setFiles(Array.isArray(saved.files) ? saved.files : [])
-			const restoredOutputs = (saved.outputs || []).filter((item) => item?.blob).map((item) => {
-				const url = URL.createObjectURL(item.blob)
-				outputUrlsRef.current.push(url)
-				return { ...item, url }
-			})
-			setOutputs(restoredOutputs)
+			setFiles(restoredMode && Array.isArray(saved.files) ? saved.files : [])
+			const restoreOutputs = (items) => (Array.isArray(items) ? items : [])
+				.filter((item) => item?.blob)
+				.map((item) => {
+					const url = URL.createObjectURL(item.blob)
+					outputUrlsRef.current.push(url)
+					return { ...item, url }
+				})
+			setOutputs(restoreOutputs(saved.outputs))
+			setPreviousOutputs(restoreOutputs(saved.previousOutputs))
 		}).catch(() => undefined).finally(() => { if (current) workRestoredRef.current = true })
 		return () => { current = false }
 	}, [])
@@ -216,10 +250,11 @@ function FileConverter() {
 			saveFeatureWork('file-converter', {
 				mode, format, quality, files,
 				outputs: outputs.map(({ name, blob }) => ({ name, blob })),
+				previousOutputs: previousOutputs.map(({ name, blob }) => ({ name, blob })),
 			}).catch(() => undefined)
 		}, 250)
 		return () => window.clearTimeout(timer)
-	}, [files, format, mode, outputs, quality])
+	}, [files, format, mode, outputs, previousOutputs, quality])
 
 	useEffect(() => () => {
 		if (!workRestoredRef.current) return
@@ -230,6 +265,7 @@ function FileConverter() {
 			quality: current.quality,
 			files: current.files,
 			outputs: current.outputs.map(({ name, blob }) => ({ name, blob })),
+			previousOutputs: current.previousOutputs.map(({ name, blob }) => ({ name, blob })),
 		}).catch(() => undefined)
 	}, [])
 
@@ -237,8 +273,16 @@ function FileConverter() {
 		outputUrlsRef.current.forEach((url) => URL.revokeObjectURL(url))
 	}, [])
 
+	function archiveCurrentOutputs() {
+		if (!outputs.length) return
+		setPreviousOutputs((current) => [...outputs, ...current])
+		setOutputs([])
+	}
+
 	function addFiles(fileList) {
+		if (!mode || isConverting) return
 		const selected = Array.from(fileList || [])
+		if (!selected.length) return
 		const validFiles = selected.filter((file) => {
 			const isPdf = file.type === 'application/pdf' || file.name.toLowerCase().endsWith('.pdf')
 			const isImage = isSupportedImage(file)
@@ -248,10 +292,11 @@ function FileConverter() {
 			return file.size > 0 && file.size <= MAX_FILE_SIZE && isImage
 		})
 		const unsupportedCount = selected.length - validFiles.length
-		setFiles((current) => [...current, ...validFiles])
-		setOutputs([])
-		outputUrlsRef.current.forEach((url) => URL.revokeObjectURL(url))
-		outputUrlsRef.current = []
+		if (validFiles.length) {
+			const replacingCompletedWork = outputs.length > 0
+			archiveCurrentOutputs()
+			setFiles((current) => replacingCompletedWork ? validFiles : [...current, ...validFiles])
+		}
 		setNotice(unsupportedCount
 			? `${unsupportedCount} file${unsupportedCount === 1 ? ' was' : 's were'} skipped. Choose ${mode === 'pdf-to-images' ? 'PDF files up to 100 MB' : mode === 'docx-to-pdf' ? 'DOCX files up to 25 MB' : 'supported image files up to 100 MB'}.`
 			: '')
@@ -259,28 +304,23 @@ function FileConverter() {
 
 	function chooseMode(nextMode) {
 		if (isConverting || mode === nextMode) return
+		archiveCurrentOutputs()
 		setMode(nextMode)
 		setFiles([])
-		setOutputs([])
 		setNotice('')
-		outputUrlsRef.current.forEach((url) => URL.revokeObjectURL(url))
-		outputUrlsRef.current = []
 	}
 
 	function removeFile(index) {
+		archiveCurrentOutputs()
 		setFiles((current) => current.filter((_, currentIndex) => currentIndex !== index))
-		setOutputs([])
-		outputUrlsRef.current.forEach((url) => URL.revokeObjectURL(url))
-		outputUrlsRef.current = []
 	}
 
 	async function convertFiles() {
-		if (!files.length || isConverting) return
+		if (!mode || !files.length || isConverting) return
+		const animationStartedAt = performance.now()
 		setIsConverting(true)
 		setNotice('')
-		setOutputs([])
-		outputUrlsRef.current.forEach((url) => URL.revokeObjectURL(url))
-		outputUrlsRef.current = []
+		archiveCurrentOutputs()
 		try {
 			let converted
 			if (mode === 'images-to-pdf') {
@@ -301,6 +341,7 @@ function FileConverter() {
 			} else {
 				converted = await convertImageFormats(files, format, quality)
 			}
+			await waitForConversionAnimation(animationStartedAt)
 			const results = converted.map((item) => {
 				const url = URL.createObjectURL(item.blob)
 				outputUrlsRef.current.push(url)
@@ -309,6 +350,7 @@ function FileConverter() {
 			setOutputs(results)
 			if (!results.length) setNotice('No output files were created.')
 		} catch (error) {
+			await waitForConversionAnimation(animationStartedAt)
 			setNotice(error.message || 'The files could not be converted. Check the files and try again.')
 		} finally {
 			setIsConverting(false)
@@ -329,13 +371,16 @@ function FileConverter() {
 	const activeMode = CONVERSION_MODES.find((item) => item.id === mode)
 	const acceptsPdf = mode === 'pdf-to-images'
 	const acceptsDocx = mode === 'docx-to-pdf'
-	const acceptedTypes = acceptsPdf ? 'application/pdf,.pdf' : acceptsDocx
+	const inputType = files.length
+		? [...new Set(files.map(getFileTypeLabel))].join(' / ')
+		: 'FILE'
+	const outputType = mode === 'images-to-pdf' || mode === 'docx-to-pdf' ? 'PDF' : format.toUpperCase()
+	const acceptedTypes = !mode ? '' : acceptsPdf ? 'application/pdf,.pdf' : acceptsDocx
 		? 'application/vnd.openxmlformats-officedocument.wordprocessingml.document,.docx'
 		: IMAGE_ACCEPT
 
 	return (
 		<main className="dashboard-layout file-converter-page">
-			<WorkspaceHeader active="converter" />
 			<section className="dashboard-content">
 
 				<div className="document-editor-main">
@@ -347,160 +392,216 @@ function FileConverter() {
 						<span className="compressor-local-status"><span />FILES STAY ON YOUR DEVICE</span>
 					</div>
 
-					<div className="converter-mode-list" role="tablist" aria-label="Choose a conversion">
-						{CONVERSION_MODES.map((item) => (
-							<button
-								className={`converter-mode${mode === item.id ? ' is-active' : ''}`}
-								type="button"
-								role="tab"
-								aria-selected={mode === item.id}
-								key={item.id}
-								onClick={() => chooseMode(item.id)}
-								disabled={isConverting}
-							>
-								<strong>{item.label}</strong>
-								<span>{item.description}</span>
-							</button>
-						))}
-					</div>
-
-					<section className="compressor-panel" aria-label={activeMode.label}>
-						<div
-							className={`compressor-dropzone${isDragging ? ' is-dragging' : ''}`}
-							onDragEnter={(event) => { event.preventDefault(); setIsDragging(true) }}
-							onDragOver={(event) => event.preventDefault()}
-							onDragLeave={(event) => {
-								if (!event.currentTarget.contains(event.relatedTarget)) setIsDragging(false)
-							}}
-							onDrop={handleDrop}
-						>
-							<input
-								ref={fileInputRef}
-								className="editor-file-input"
-								type="file"
-								accept={acceptedTypes}
-								multiple
-								onChange={handleFileChange}
-								disabled={isConverting}
-								aria-label={`Choose files for ${activeMode.label.toLowerCase()}`}
-							/>
-							<span className="compressor-upload-icon" aria-hidden="true">
-								<svg viewBox="0 0 32 32"><path d="M16 21V5m0 0-6 6m6-6 6 6M6 19v7h20v-7" /></svg>
-							</span>
-							<h2>{acceptsPdf ? 'Drop your PDF files here' : acceptsDocx ? 'Drop your DOCX files here' : 'Drop your images here'}</h2>
-							<p>{activeMode.description}. Files are processed locally in this browser.</p>
-							<button className="editor-open-button" type="button" onClick={() => fileInputRef.current?.click()} disabled={isConverting}>
-								Choose files
-							</button>
-							<span className="compressor-supported-types">{acceptsPdf ? 'PDF · MAXIMUM 100 MB EACH' : acceptsDocx ? 'DOCX · MAXIMUM 25 MB EACH' : 'JPG · PNG · WEBP · BMP · SVG · MAXIMUM 100 MB EACH'}</span>
-						</div>
-
-						{files.length > 0 && (
-							<div className="compressor-file-section">
-								<div className="compressor-list-heading">
-									<div>
-										<h2>Files to convert <span>({files.length})</span></h2>
-										<p>{files.map((file) => formatFileSize(file.size)).join(' · ')}</p>
-									</div>
+					<div className="converter-workspace-layout">
+						<aside className="converter-mode-sidebar">
+							<p className="converter-mode-heading">Conversion options</p>
+							<div className="converter-mode-list" role="tablist" aria-label="Choose a conversion">
+								{CONVERSION_MODES.map((item) => (
 									<button
-										className="compressor-clear-button"
+										className={`converter-mode${mode === item.id ? ' is-active' : ''}`}
+										id={`converter-tab-${item.id}`}
 										type="button"
-										onClick={() => {
-											setFiles([])
-											setOutputs([])
-											outputUrlsRef.current.forEach((url) => URL.revokeObjectURL(url))
-											outputUrlsRef.current = []
-										}}
+										role="tab"
+										aria-selected={mode === item.id}
+										aria-controls="converter-workspace-content"
+										key={item.id}
+										onClick={() => chooseMode(item.id)}
 										disabled={isConverting}
 									>
-										Clear all
+										<strong>{item.label}</strong>
+										<span>{item.description}</span>
 									</button>
-								</div>
-
-								{mode !== 'images-to-pdf' && mode !== 'docx-to-pdf' && (
-									<div className="converter-options">
-										<label>
-											Output format
-											<select value={format} onChange={(event) => setFormat(event.target.value)} disabled={isConverting}>
-												{Object.keys(IMAGE_FORMATS).map((value) => (
-													<option value={value} key={value}>{value.toUpperCase()}</option>
-												))}
-											</select>
-										</label>
-										{format !== 'png' && (
-											<label className="converter-quality">
-												Image quality <strong>{Math.round(quality * 100)}%</strong>
-												<input
-													type="range"
-													min="40"
-													max="100"
-													value={Math.round(quality * 100)}
-													onChange={(event) => setQuality(Number(event.target.value) / 100)}
-													disabled={isConverting}
-												/>
-											</label>
-										)}
-									</div>
-								)}
-
-								<ul className="compressor-file-list">
-									{files.map((file, index) => (
-										<li className="compressor-file-row" key={`${file.name}-${file.lastModified}-${index}`}>
-											<span className={`compressor-file-type ${acceptsPdf ? 'pdf' : 'image'}`} aria-hidden="true">
-												{acceptsPdf ? 'PDF' : 'IMG'}
-											</span>
-											<div className="compressor-file-info">
-												<strong title={file.name}>{file.name}</strong>
-												<span>{formatFileSize(file.size)}</span>
-											</div>
-											<button
-												className="compressor-remove-button"
-												type="button"
-												onClick={() => removeFile(index)}
-												disabled={isConverting}
-												aria-label={`Remove ${file.name}`}
-											>
-												×
-											</button>
-										</li>
-									))}
-								</ul>
-								<div className="compressor-actions">
-									<button className="editor-open-button editor-save-button" type="button" onClick={convertFiles} disabled={isConverting}>
-										{isConverting ? 'Converting files…' : 'Convert files'}
-									</button>
-								</div>
-							</div>
-						)}
-					</section>
-
-					{outputs.length > 0 && (
-						<section className="converter-results" aria-live="polite" aria-label="Converted files">
-							<FeatureAccessNotice access={featureAccess} featureName="file converter downloads" />
-							<div className="compressor-list-heading">
-								<div>
-									<h2>Ready to download <span>({outputs.length})</span></h2>
-									<p>Your converted files are ready.</p>
-								</div>
-							</div>
-							<ul className="compressor-file-list">
-								{outputs.map((output, index) => (
-									<li className="compressor-file-row" key={`${output.name}-${index}`}>
-										<span className={`compressor-file-type ${output.name.endsWith('.pdf') ? 'pdf' : 'image'}`} aria-hidden="true">
-											{output.name.endsWith('.pdf') ? 'PDF' : format.toUpperCase()}
-										</span>
-										<div className="compressor-file-info">
-											<strong title={output.name}>{output.name}</strong>
-											<span>{formatFileSize(output.blob.size)}</span>
-										</div>
-										{featureAccess.allowed ? <a className="editor-download-link compressor-download" href={output.url} download={output.name}>Download</a> : <button className="editor-download-link compressor-download" type="button" disabled>Locked</button>}
-									</li>
 								))}
-							</ul>
-						</section>
-					)}
+							</div>
+						</aside>
 
-					<p className="compressor-notice" role="status">{notice}</p>
+						<div
+							className="converter-main-column"
+							id="converter-workspace-content"
+							role="tabpanel"
+							aria-labelledby={mode ? `converter-tab-${mode}` : undefined}
+							aria-label={activeMode?.label || 'Choose a conversion'}
+						>
+							<section className="compressor-panel" aria-label={activeMode?.label || 'Choose a conversion'}>
+								<div
+									className={`compressor-dropzone${isDragging ? ' is-dragging' : ''}${isConverting ? ' is-converting' : ''}`}
+									onDragEnter={(event) => { event.preventDefault(); if (mode && !isConverting) setIsDragging(true) }}
+									onDragOver={(event) => event.preventDefault()}
+									onDragLeave={(event) => {
+										if (!event.currentTarget.contains(event.relatedTarget)) setIsDragging(false)
+									}}
+									onDrop={handleDrop}
+								>
+									<input
+										ref={fileInputRef}
+										className="editor-file-input"
+										type="file"
+										accept={acceptedTypes}
+										multiple
+										onChange={handleFileChange}
+										disabled={isConverting || !mode}
+										aria-label={activeMode ? `Choose files for ${activeMode.label.toLowerCase()}` : 'Choose a conversion option first'}
+									/>
+									{isConverting ? (
+										<div className="converter-processing-state" role="status" aria-live="polite">
+											<div className="converter-envelope-animation" aria-hidden="true">
+												<ConverterEnvelope label="Original file" fileType={inputType} />
+												<ConverterEnvelope label="Converted file" fileType={outputType} />
+												<div className="converter-moving-document">
+													<span className="converter-moving-document-source">{inputType}</span>
+													<span className="converter-moving-document-output">{outputType}</span>
+												</div>
+											</div>
+											<h2>Converting your files…</h2>
+											<p>{inputType} files are moving to {outputType}.</p>
+										</div>
+									) : outputs.length > 0 ? (
+										<div className="converter-ready-state" role="status" aria-live="polite">
+											<span className="compressor-ready-icon" aria-hidden="true">
+												<svg viewBox="0 0 32 32"><path d="m7 16 6 6L25 9" /></svg>
+											</span>
+											<h2>{outputs.length === 1 ? 'Your file is ready to download' : 'Your files are ready to download'}</h2>
+											<p>Use the download button to save your converted {outputs.length === 1 ? 'file' : 'files'}.</p>
+											<ul className="converter-ready-files">
+												{outputs.map((output, index) => (
+													<li className="compressor-file-row" key={`${output.name}-${index}`}>
+														<span className={`compressor-file-type ${output.name.endsWith('.pdf') ? 'pdf' : 'image'}`} aria-hidden="true">
+															{output.name.split('.').pop()?.toUpperCase()}
+														</span>
+														<div className="compressor-file-info">
+															<strong title={output.name}>{output.name}</strong>
+															<span>{formatFileSize(output.blob.size)}</span>
+														</div>
+														{featureAccess.allowed
+															? <a className="editor-download-link compressor-download" href={output.url} download={output.name}>Download</a>
+															: <button className="editor-download-link compressor-download" type="button" disabled>Locked</button>}
+													</li>
+												))}
+											</ul>
+											<FeatureAccessNotice access={featureAccess} featureName="file converter downloads" />
+											<button className="editor-open-button converter-add-files" type="button" onClick={() => fileInputRef.current?.click()}>
+												Convert another file
+											</button>
+										</div>
+									) : files.length > 0 ? (
+										<div className="converter-selected-state">
+											<span className="compressor-upload-icon" aria-hidden="true">
+												<svg viewBox="0 0 32 32"><path d="M16 21V5m0 0-6 6m6-6 6 6M6 19v7h20v-7" /></svg>
+											</span>
+											<h2>{files.length === 1 ? 'File selected' : `${files.length} files selected`}</h2>
+											<p>{activeMode?.description}. Choose the output options, then convert.</p>
+											<div className="converter-selected-files">
+												<ul className="compressor-file-list">
+													{files.map((file, index) => (
+														<li className="compressor-file-row" key={`${file.name}-${file.lastModified}-${index}`}>
+															<span className={`compressor-file-type ${acceptsPdf ? 'pdf' : 'image'}`} aria-hidden="true">
+																{acceptsPdf ? 'PDF' : acceptsDocx ? 'DOCX' : 'IMG'}
+															</span>
+															<div className="compressor-file-info">
+																<strong title={file.name}>{file.name}</strong>
+																<span>{formatFileSize(file.size)}</span>
+															</div>
+															<button
+																className="compressor-remove-button"
+																type="button"
+																onClick={() => removeFile(index)}
+																disabled={isConverting}
+																aria-label={`Remove ${file.name}`}
+															>
+																×
+															</button>
+														</li>
+													))}
+												</ul>
+											</div>
+											{mode !== 'images-to-pdf' && mode !== 'docx-to-pdf' && (
+												<div className="converter-options">
+													<label>
+														Output format
+														<select value={format} onChange={(event) => setFormat(event.target.value)} disabled={isConverting}>
+															{Object.keys(IMAGE_FORMATS).map((value) => (
+																<option value={value} key={value}>{value.toUpperCase()}</option>
+															))}
+														</select>
+													</label>
+													{format !== 'png' && (
+														<label className="converter-quality">
+															Image quality <strong>{Math.round(quality * 100)}%</strong>
+															<input
+																type="range"
+																min="40"
+																max="100"
+																value={Math.round(quality * 100)}
+																onChange={(event) => setQuality(Number(event.target.value) / 100)}
+																disabled={isConverting}
+															/>
+														</label>
+													)}
+												</div>
+											)}
+											<div className="compressor-actions">
+												<button className="editor-open-button editor-save-button" type="button" onClick={convertFiles} disabled={isConverting || !files.length}>
+													Convert files
+												</button>
+												<button className="editor-open-button converter-add-files" type="button" onClick={() => fileInputRef.current?.click()}>
+													Add more files
+												</button>
+												<button className="compressor-clear-button" type="button" onClick={() => { setFiles([]); setNotice('') }} disabled={isConverting}>
+													Clear all
+												</button>
+											</div>
+										</div>
+									) : (
+										<>
+											<span className="compressor-upload-icon" aria-hidden="true">
+												<svg viewBox="0 0 32 32"><path d="M16 21V5m0 0-6 6m6-6 6 6M6 19v7h20v-7" /></svg>
+											</span>
+											<h2>{!activeMode ? 'Choose a conversion option' : acceptsPdf ? 'Drop your PDF files here' : acceptsDocx ? 'Drop your DOCX files here' : 'Drop your images here'}</h2>
+											<p>{activeMode ? `${activeMode.description}. Files are processed locally in this browser.` : 'Select an option on the left to get started.'}</p>
+											<button className="editor-open-button" type="button" onClick={() => fileInputRef.current?.click()} disabled={isConverting || !mode}>
+												Choose files
+											</button>
+											{activeMode && <span className="compressor-supported-types">{acceptsPdf ? 'PDF · MAXIMUM 100 MB EACH' : acceptsDocx ? 'DOCX · MAXIMUM 25 MB EACH' : 'JPG · PNG · WEBP · BMP · SVG · MAXIMUM 100 MB EACH'}</span>}
+										</>
+									)}
+								</div>
+							</section>
+							{notice && <p className="compressor-notice" role="status">{notice}</p>}
+
+							<section className="converter-results" aria-live="polite" aria-label="Earlier converted files">
+								<div className="compressor-list-heading">
+									<div>
+										<h2>Earlier converted files <span>({previousOutputs.length})</span></h2>
+										<p>Previous conversions stay available here while you work on a new file.</p>
+									</div>
+								</div>
+								{previousOutputs.length > 0 ? (
+									<>
+										<FeatureAccessNotice access={featureAccess} featureName="file converter downloads" />
+										<ul className="compressor-file-list">
+											{previousOutputs.map((output, index) => (
+												<li className="compressor-file-row" key={`${output.name}-${index}`}>
+													<span className={`compressor-file-type ${output.name.endsWith('.pdf') ? 'pdf' : 'image'}`} aria-hidden="true">
+														{output.name.split('.').pop()?.toUpperCase()}
+													</span>
+													<div className="compressor-file-info">
+														<strong title={output.name}>{output.name}</strong>
+														<span>{formatFileSize(output.blob.size)}</span>
+													</div>
+													{featureAccess.allowed
+														? <a className="editor-download-link compressor-download" href={output.url} download={output.name}>Download</a>
+														: <button className="editor-download-link compressor-download" type="button" disabled>Locked</button>}
+												</li>
+											))}
+										</ul>
+									</>
+								) : (
+									<p className="converter-history-empty">Previously converted files will appear here.</p>
+								)}
+							</section>
+						</div>
+					</div>
+
 					<p className="compressor-privacy-note">Your files are not uploaded. DOCX conversion preserves page appearance as images, not editable/searchable text. Image-to-PDF combines selected images into one PDF; PDF-to-image creates a separate image download for each page.</p>
 				</div>
 			</section>

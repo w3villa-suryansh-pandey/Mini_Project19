@@ -1,7 +1,7 @@
-import { useEffect, useRef, useState } from 'react'
+import { memo, useEffect, useRef, useState } from 'react'
 import { Link, NavLink, useLocation } from 'react-router-dom'
-import { getCurrentUser, signOut } from '../services/api.js'
-import ThemeToggle from './ThemeToggle.jsx'
+import { getUserHeader, signOut } from '../services/api.js'
+import { applyTheme } from '../services/theme.js'
 import logo from '../assets/logo.png'
 
 const features = [
@@ -22,11 +22,21 @@ function FeatureIcon({ name }) {
 		converter: <><path d="M4 7h15l-3-3m4 13H5l3 3M4 7l3-3m13 13-3 3" /></>,
 		compressor: <><path d="M12 3v12m0-12L8 7m4-4 4 4M5 14v6h14v-6M9 17h6" /></>,
 	}
-	return <svg className="s19-feature-icon" viewBox="0 0 24 24" aria-hidden="true">{paths[name]}</svg>
+	return <svg className="scanit-feature-icon" viewBox="0 0 24 24" aria-hidden="true">{paths[name]}</svg>
+}
+
+function FeatureNavTrigger({ featuresOpen, featureButtonRef, onClick }) {
+	const { pathname } = useLocation()
+	const isActive = features.some((item) => pathname === item.href)
+
+	return (
+		<button ref={featureButtonRef} className={`scanit-nav-link scanit-nav-trigger${isActive ? ' active' : ''}`} type="button" aria-haspopup="true" aria-expanded={featuresOpen} aria-controls="scanit-features-menu" onClick={onClick}>
+			Features <svg viewBox="0 0 12 12" aria-hidden="true"><path d="m2.5 4.5 3.5 3 3.5-3" /></svg>
+		</button>
+	)
 }
 
 function WorkspaceHeader() {
-	const { pathname } = useLocation()
 	const headerRef = useRef(null)
 	const featureButtonRef = useRef(null)
 	const [featuresOpen, setFeaturesOpen] = useState(false)
@@ -36,8 +46,18 @@ function WorkspaceHeader() {
 
 	useEffect(() => {
 		let current = true
-		getCurrentUser().then(({ user: currentUser }) => { if (current) setUser(currentUser) }).catch(() => { if (current) setUser(null) })
+		getUserHeader().then(({ user: currentUser }) => { if (current) setUser(currentUser) }).catch(() => { if (current) setUser(null) })
 		return () => { current = false }
+	}, [])
+
+	useEffect(() => {
+		function handleProfileUpdate(event) {
+			setUser((currentUser) => currentUser
+				? { ...currentUser, profilePicture: event.detail.profilePicture }
+				: currentUser)
+		}
+		window.addEventListener('scanit:user-profile-updated', handleProfileUpdate)
+		return () => window.removeEventListener('scanit:user-profile-updated', handleProfileUpdate)
 	}, [])
 
 	useEffect(() => {
@@ -63,19 +83,20 @@ function WorkspaceHeader() {
 		}
 	}, [])
 
-	useEffect(() => {
+	function closeMenus() {
 		setFeaturesOpen(false)
 		setAccountOpen(false)
 		setMobileOpen(false)
-	}, [pathname])
+	}
 
 	async function handleSignOut() {
 		await signOut().catch(() => undefined)
 		try {
 			for (const key of Object.keys(window.sessionStorage)) {
-				if (key.startsWith('s19-workspace-home-seen-')) window.sessionStorage.removeItem(key)
+				if (key.startsWith('scanit-workspace-home-seen-')) window.sessionStorage.removeItem(key)
 			}
 		} catch { /* storage may be disabled */ }
+		applyTheme('light')
 		window.location.assign('/')
 	}
 
@@ -89,37 +110,34 @@ function WorkspaceHeader() {
 	const initial = (user?.name || user?.email || 'S').trim().charAt(0).toUpperCase()
 
 	return (
-		<header className="s19-topnav" ref={headerRef}>
-			<div className="s19-topnav-inner">
-				<button className="s19-topnav-brand" type="button" aria-label="Scroll to top of page" onClick={scrollToPageTop}>
+		<header className="scanit-topnav" ref={headerRef}>
+			<div className="scanit-topnav-inner">
+				<button className="scanit-topnav-brand" type="button" aria-label="Scroll to top of page" onClick={scrollToPageTop}>
 					<img src={logo} alt="" />
-					<span>S19</span>
+					<span className="scanit-wordmark">ScanIt</span>
 				</button>
-				<button className="s19-mobile-toggle" type="button" aria-label={mobileOpen ? 'Close navigation' : 'Open navigation'} aria-expanded={mobileOpen} onClick={() => setMobileOpen((open) => !open)}>
+				<button className="scanit-mobile-toggle" type="button" aria-label={mobileOpen ? 'Close navigation' : 'Open navigation'} aria-expanded={mobileOpen} onClick={() => setMobileOpen((open) => !open)}>
 					<span /><span /><span />
 				</button>
-				<nav className={`s19-primary-nav${mobileOpen ? ' is-open' : ''}`} aria-label="Main navigation">
-					<NavLink to="/home" className={({ isActive }) => `s19-nav-link${isActive ? ' active' : ''}`}>Home</NavLink>
-					<NavLink to="/dashboard" className={({ isActive }) => `s19-nav-link${isActive ? ' active' : ''}`}>Dashboard</NavLink>
-					<div className={`s19-nav-dropdown-wrap${featuresOpen ? ' is-open' : ''}`} onMouseEnter={() => setFeaturesOpen(true)} onMouseLeave={() => setFeaturesOpen(false)}>
-						<button ref={featureButtonRef} className={`s19-nav-link s19-nav-trigger${features.some((item) => pathname === item.href) ? ' active' : ''}`} type="button" aria-haspopup="true" aria-expanded={featuresOpen} aria-controls="s19-features-menu" onClick={() => setFeaturesOpen((open) => !open)}>
-							Features <svg viewBox="0 0 12 12" aria-hidden="true"><path d="m2.5 4.5 3.5 3 3.5-3" /></svg>
-						</button>
-						<div id="s19-features-menu" className="s19-features-menu" aria-hidden={!featuresOpen}>
-							<div className="s19-features-menu-heading"><span>WORKSPACE TOOLS</span><small>Everything you need to work with files</small></div>
-							<div className="s19-features-grid">{features.map((feature) => <NavLink key={feature.href} to={feature.href} className={({ isActive }) => `s19-feature-link${isActive ? ' active' : ''}`} tabIndex={featuresOpen ? 0 : -1}><span className="s19-feature-icon-wrap"><FeatureIcon name={feature.icon} /></span><span><b>{feature.label}</b><small>{feature.description}</small></span></NavLink>)}</div>
+				<nav className={`scanit-primary-nav${mobileOpen ? ' is-open' : ''}`} aria-label="Main navigation">
+					<NavLink to="/home" className={({ isActive }) => `scanit-nav-link${isActive ? ' active' : ''}`} onClick={closeMenus}>Home</NavLink>
+					<NavLink to="/dashboard" className={({ isActive }) => `scanit-nav-link${isActive ? ' active' : ''}`} onClick={closeMenus}>Dashboard</NavLink>
+					<div className={`scanit-nav-dropdown-wrap${featuresOpen ? ' is-open' : ''}`} onMouseEnter={() => setFeaturesOpen(true)} onMouseLeave={() => setFeaturesOpen(false)}>
+						<FeatureNavTrigger featuresOpen={featuresOpen} featureButtonRef={featureButtonRef} onClick={() => setFeaturesOpen((open) => !open)} />
+						<div id="scanit-features-menu" className="scanit-features-menu" aria-hidden={!featuresOpen}>
+							<div className="scanit-features-menu-heading"><span>WORKSPACE TOOLS</span><small>Everything you need to work with files</small></div>
+							<div className="scanit-features-grid">{features.map((feature) => <NavLink key={feature.href} to={feature.href} className={({ isActive }) => `scanit-feature-link${isActive ? ' active' : ''}`} tabIndex={featuresOpen ? 0 : -1} onClick={closeMenus}><span className="scanit-feature-icon-wrap"><FeatureIcon name={feature.icon} /></span><span><b>{feature.label}</b><small>{feature.description}</small></span></NavLink>)}</div>
 						</div>
 					</div>
-					<NavLink to="/pricing" className={({ isActive }) => `s19-nav-link${isActive ? ' active' : ''}`}>Plans</NavLink>
+					<NavLink to="/pricing" className={({ isActive }) => `scanit-nav-link${isActive ? ' active' : ''}`} onClick={closeMenus}>Plans</NavLink>
 				</nav>
-				<div className="s19-topnav-actions">
-					<ThemeToggle />
-					<div className={`s19-account-wrap${accountOpen ? ' is-open' : ''}`}>
-						<button className="s19-account-trigger" type="button" aria-haspopup="true" aria-expanded={accountOpen} aria-controls="s19-account-menu" onClick={() => setAccountOpen((open) => !open)}>
-							<span className="s19-account-avatar" aria-hidden="true">{user ? initial : <svg viewBox="0 0 24 24"><circle cx="12" cy="8" r="3.5" /><path d="M5 20c.7-3.3 3.1-5 7-5s6.3 1.7 7 5" /></svg>}</span><span className="s19-account-label">{user?.name?.split(' ')[0] || 'Account'}</span><svg className="s19-account-chevron" viewBox="0 0 12 12" aria-hidden="true"><path d="m2.5 4.5 3.5 3 3.5-3" /></svg>
+				<div className="scanit-topnav-actions">
+					<div className={`scanit-account-wrap${accountOpen ? ' is-open' : ''}`}>
+						<button className="scanit-account-trigger" type="button" aria-haspopup="true" aria-expanded={accountOpen} aria-controls="scanit-account-menu" onClick={() => setAccountOpen((open) => !open)}>
+							<span className="scanit-account-avatar" aria-hidden="true">{user?.profilePicture ? <img src={user.profilePicture} alt="" /> : user ? initial : <svg viewBox="0 0 24 24"><circle cx="12" cy="8" r="3.5" /><path d="M5 20c.7-3.3 3.1-5 7-5s6.3 1.7 7 5" /></svg>}</span><span className="scanit-account-label">{user?.name?.split(' ')[0] || 'Account'}</span><svg className="scanit-account-chevron" viewBox="0 0 12 12" aria-hidden="true"><path d="m2.5 4.5 3.5 3 3.5-3" /></svg>
 						</button>
-						<div id="s19-account-menu" className="s19-account-menu" aria-hidden={!accountOpen}>
-							{user ? <><div className="s19-account-summary"><span className="s19-account-summary-avatar" aria-hidden="true">{initial}</span><span className="s19-account-summary-copy"><b>{user.name || 'My account'}</b><small>{user.email}</small></span></div><Link className="s19-account-menu-item" to="/profile" tabIndex={accountOpen ? 0 : -1}><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="3.5" /><path d="M5 20c.7-3.3 3.1-5 7-5s6.3 1.7 7 5" /></svg><span>Profile &amp; settings</span><span className="s19-account-menu-arrow" aria-hidden="true">›</span></Link><button className="s19-account-menu-item is-signout" type="button" tabIndex={accountOpen ? 0 : -1} onClick={handleSignOut}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 8l4 4-4 4M18 12H7" /><path d="M11 4H5a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h6" /></svg><span>Sign out</span></button></> : <><Link className="s19-account-menu-item" to="/login" tabIndex={accountOpen ? 0 : -1}>Sign in</Link><Link className="s19-account-menu-item" to="/signup" tabIndex={accountOpen ? 0 : -1}>Create account</Link></>}
+						<div id="scanit-account-menu" className="scanit-account-menu" aria-hidden={!accountOpen}>
+							{user ? <><div className="scanit-account-summary"><span className="scanit-account-summary-avatar" aria-hidden="true">{user.profilePicture ? <img src={user.profilePicture} alt="" /> : initial}</span><span className="scanit-account-summary-copy"><b>{user.name || 'My account'}</b><small>{user.email}</small></span></div><Link className="scanit-account-menu-item" to="/profile" tabIndex={accountOpen ? 0 : -1} onClick={closeMenus}><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="3.5" /><path d="M5 20c.7-3.3 3.1-5 7-5s6.3 1.7 7 5" /></svg><span>Profile &amp; settings</span><span className="scanit-account-menu-arrow" aria-hidden="true">›</span></Link><button className="scanit-account-menu-item is-signout" type="button" tabIndex={accountOpen ? 0 : -1} onClick={handleSignOut}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 8l4 4-4 4M18 12H7" /><path d="M11 4H5a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h6" /></svg><span>Sign out</span></button></> : <><Link className="scanit-account-menu-item" to="/login" tabIndex={accountOpen ? 0 : -1}>Sign in</Link><Link className="scanit-account-menu-item" to="/signup" tabIndex={accountOpen ? 0 : -1}>Create account</Link></>}
 						</div>
 					</div>
 				</div>
@@ -128,4 +146,4 @@ function WorkspaceHeader() {
 	)
 }
 
-export default WorkspaceHeader
+export default memo(WorkspaceHeader)

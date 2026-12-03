@@ -1,4 +1,5 @@
-const DATABASE_NAME = 's19-pdf-editor'
+const DATABASE_NAME = 'scanit-pdf-editor'
+const LEGACY_DATABASE_NAME = 's19-pdf-editor'
 const DATABASE_VERSION = 1
 const DOCUMENT_STORE = 'documents'
 const STATE_STORE = 'states'
@@ -20,6 +21,76 @@ export function clearPdfEditorSessionId() {
 	window.sessionStorage.removeItem(SESSION_ID_KEY)
 }
 
+function openLegacyDatabase() {
+	return new Promise((resolve, reject) => {
+		const request = window.indexedDB.open(LEGACY_DATABASE_NAME)
+		let createdDuringProbe = false
+		request.onupgradeneeded = (event) => {
+			if (event.oldVersion === 0) {
+				createdDuringProbe = true
+				request.transaction.abort()
+			}
+		}
+		request.onsuccess = () => {
+			if (createdDuringProbe) {
+				request.result.close()
+				resolve(null)
+				return
+			}
+			resolve(request.result)
+		}
+		request.onerror = () => {
+			if (createdDuringProbe && request.error?.name === 'AbortError') {
+				resolve(null)
+				return
+			}
+			reject(request.error || new Error('Could not open previous PDF session storage.'))
+		}
+		request.onblocked = () => reject(new Error('Previous PDF session storage is blocked by another browser tab.'))
+	})
+}
+
+async function migrateLegacyDatabase(database) {
+	const legacyDatabase = await openLegacyDatabase()
+	if (!legacyDatabase) return
+
+	try {
+		const storeNames = [DOCUMENT_STORE, STATE_STORE]
+			.filter((storeName) => legacyDatabase.objectStoreNames.contains(storeName))
+		if (!storeNames.length) return
+
+		const records = await new Promise((resolve, reject) => {
+			const transaction = legacyDatabase.transaction(storeNames, 'readonly')
+			const result = {}
+			storeNames.forEach((storeName) => {
+				const request = transaction.objectStore(storeName).get(CURRENT_RECORD_ID)
+				request.onsuccess = () => { result[storeName] = request.result }
+			})
+			transaction.oncomplete = () => resolve(result)
+			transaction.onerror = () => reject(transaction.error || new Error('Could not read previous PDF session storage.'))
+			transaction.onabort = () => reject(transaction.error || new Error('Reading previous PDF session storage was aborted.'))
+		})
+		const storesWithRecords = storeNames.filter((storeName) => records[storeName] !== undefined)
+		if (!storesWithRecords.length) return
+
+		await new Promise((resolve, reject) => {
+			const transaction = database.transaction(storesWithRecords, 'readwrite')
+			storesWithRecords.forEach((storeName) => {
+				const store = transaction.objectStore(storeName)
+				const request = store.get(CURRENT_RECORD_ID)
+				request.onsuccess = () => {
+					if (request.result === undefined) store.put(records[storeName])
+				}
+			})
+			transaction.oncomplete = resolve
+			transaction.onerror = () => reject(transaction.error || new Error('Could not migrate previous PDF session storage.'))
+			transaction.onabort = () => reject(transaction.error || new Error('Migrating previous PDF session storage was aborted.'))
+		})
+	} finally {
+		legacyDatabase.close()
+	}
+}
+
 function openDatabase() {
 	if (!databasePromise) {
 		databasePromise = new Promise((resolve, reject) => {
@@ -33,7 +104,16 @@ function openDatabase() {
 					database.createObjectStore(STATE_STORE, { keyPath: 'id' })
 				}
 			}
-			request.onsuccess = () => resolve(request.result)
+			request.onsuccess = () => {
+				const database = request.result
+				migrateLegacyDatabase(database).then(
+					() => resolve(database),
+					(error) => {
+						database.close()
+						reject(error)
+					},
+				)
+			}
 			request.onerror = () => reject(request.error || new Error('Could not open PDF session storage.'))
 			request.onblocked = () => reject(new Error('PDF session storage is blocked by another browser tab.'))
 		}).catch((error) => {

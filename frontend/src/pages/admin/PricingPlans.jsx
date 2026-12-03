@@ -16,18 +16,6 @@ function PricingPlans() {
 	const [error, setError] = useState('')
 	const [isReordering, setIsReordering] = useState(false)
 
-	async function loadPlans() {
-		setError('')
-		try {
-			const { plans: savedPlans } = await getAdminPlans()
-			setPlans(savedPlans)
-		} catch (loadError) {
-			setError(loadError.message)
-		} finally {
-			setIsLoading(false)
-		}
-	}
-
 	useEffect(() => {
 		let isCurrent = true
 		getAdminPlans()
@@ -77,9 +65,12 @@ function PricingPlans() {
 			features: getPlanFeatureLabels(form.featureKeys),
 		}
 		try {
-			if (editingId) await updateAdminPlan(editingId, planData)
-			else await createAdminPlan(planData)
-			await loadPlans()
+			const { plan: savedPlan } = editingId
+				? await updateAdminPlan(editingId, planData)
+				: await createAdminPlan(planData)
+			setPlans((current) => editingId
+				? current.map((plan) => plan.id === editingId ? savedPlan : plan)
+				: [...current, savedPlan])
 			setIsFormOpen(false)
 			setNotice(editingId ? 'Plan updated.' : 'Plan created.')
 			setForm(emptyPlan)
@@ -94,7 +85,9 @@ function PricingPlans() {
 		setError('')
 		try {
 			const result = await deleteAdminPlan(plan.id)
-			await loadPlans()
+			setPlans((current) => result.archived
+				? current.map((item) => item.id === plan.id ? { ...item, isActive: false, isArchived: true } : item)
+				: current.filter((item) => item.id !== plan.id))
 			setNotice(result.message)
 		} catch (deleteError) {
 			setError(deleteError.message)

@@ -5,6 +5,8 @@ const USER_SESSION_CACHE_KEY = 'w3villa-user-session-verified'
 const ADMIN_SESSION_CACHE_KEY = 'w3villa-admin-session-verified'
 const USER_SUBSCRIPTION_CACHE_KEY = 'w3villa-user-subscription'
 const CURRENT_USER_CACHE_KEY = 'w3villa-current-user'
+const USER_HEADER_CACHE_KEY = 'w3villa-user-header'
+const pendingGetRequests = new Map()
 
 export function cacheUserSession(user, subscription) {
 	try {
@@ -98,13 +100,37 @@ export function clearCachedUserSession() {
 		window.sessionStorage.removeItem(ADMIN_SESSION_CACHE_KEY)
 		window.sessionStorage.removeItem(USER_SUBSCRIPTION_CACHE_KEY)
 		window.sessionStorage.removeItem(CURRENT_USER_CACHE_KEY)
+		window.sessionStorage.removeItem(USER_HEADER_CACHE_KEY)
 		clearPdfEditorSessionId()
 	} catch {
 		// Session storage may be unavailable.
 	}
 }
 
-async function request(path, options = {}) {
+function cacheUserHeader(profile) {
+	const user = {
+		name: profile.name || '',
+		email: profile.email || '',
+		profilePicture: profile.profilePicture || '',
+	}
+	try {
+		window.sessionStorage.setItem(USER_HEADER_CACHE_KEY, JSON.stringify(user))
+	} catch {
+		// Session storage may be unavailable; the current page can still use the fetched profile.
+	}
+	return user
+}
+
+function getCachedUserHeader() {
+	try {
+		const cachedUser = window.sessionStorage.getItem(USER_HEADER_CACHE_KEY)
+		return cachedUser ? JSON.parse(cachedUser) : null
+	} catch {
+		return null
+	}
+}
+
+async function performRequest(path, options = {}) {
 	let response
 	try {
 		response = await fetch(`${API_BASE_URL}${path}`, {
@@ -139,6 +165,22 @@ async function request(path, options = {}) {
 	return result
 }
 
+function request(path, options = {}) {
+	const method = (options.method || 'GET').toUpperCase()
+	if (method !== 'GET') return performRequest(path, options)
+
+	const pendingRequest = pendingGetRequests.get(path)
+	if (pendingRequest) return pendingRequest
+
+	const nextRequest = performRequest(path, options)
+	pendingGetRequests.set(path, nextRequest)
+	const clearPendingRequest = () => {
+		if (pendingGetRequests.get(path) === nextRequest) pendingGetRequests.delete(path)
+	}
+	nextRequest.then(clearPendingRequest, clearPendingRequest)
+	return nextRequest
+}
+
 export function signUp(credentials) {
 	return request('/api/auth/signup', {
 		method: 'POST',
@@ -154,6 +196,11 @@ export function signIn(credentials) {
 		method: 'POST',
 		body: JSON.stringify(credentials),
 	}).then((result) => {
+		try {
+			window.sessionStorage.removeItem(USER_HEADER_CACHE_KEY)
+		} catch {
+			// Session storage may be unavailable.
+		}
 		cacheUserSession(result.user, result.subscription)
 		return result
 	})
@@ -284,9 +331,17 @@ export function getUserProfile() {
 	return request('/api/users/profile')
 }
 
+export function getUserHeader() {
+	const cachedUser = getCachedUserHeader()
+	if (cachedUser) return Promise.resolve({ user: cachedUser })
+	return getUserProfile().then(({ profile }) => ({ user: cacheUserHeader(profile) }))
+}
+
 export function getCurrentUser() {
 	const cachedUser = getCachedCurrentUser()
-	if (cachedUser) return Promise.resolve({ user: cachedUser, subscription: getCachedUserSubscription() })
+	if (cachedUser && Object.hasOwn(cachedUser, 'profilePicture')) {
+		return Promise.resolve({ user: cachedUser, subscription: getCachedUserSubscription() })
+	}
 	return request('/api/auth/me')
 		.then((result) => {
 			if (result.user?.role === 'admin') {
@@ -313,6 +368,20 @@ export function updateUserProfile(profile) {
 	return request('/api/users/profile', {
 		method: 'PATCH',
 		body: JSON.stringify(profile),
+	}).then((result) => {
+		const cachedUser = getCachedCurrentUser()
+		if (cachedUser?.role === 'user') {
+			cacheUserSession({
+				...cachedUser,
+				name: result.profile.name,
+				profilePicture: result.profile.profilePicture,
+			}, getCachedUserSubscription())
+		}
+		cacheUserHeader(result.profile)
+		window.dispatchEvent(new CustomEvent('scanit:user-profile-updated', {
+			detail: { profilePicture: result.profile.profilePicture },
+		}))
+		return result
 	})
 }
 

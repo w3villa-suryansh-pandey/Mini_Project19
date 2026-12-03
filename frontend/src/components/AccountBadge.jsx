@@ -47,14 +47,14 @@ function AccountBadge({ user: providedUser, variant = 'dashboard' }) {
 		}
 
 		return (
-			<div className={`s19-account-wrap admin-profile-menu${menuOpen ? ' is-open' : ''}`} ref={badgeRef}>
-				<button className="s19-account-trigger" type="button" aria-haspopup="true" aria-expanded={menuOpen} aria-controls="admin-profile-menu" onClick={() => setMenuOpen((open) => !open)}>
-					<span className="s19-account-avatar" aria-hidden="true">{initial}</span>
-					<span className="s19-account-label">{account?.name?.split(' ')[0] || 'Profile'}</span>
-					<svg className="s19-account-chevron" viewBox="0 0 12 12" aria-hidden="true"><path d="m2.5 4.5 3.5 3 3.5-3" /></svg>
+			<div className={`scanit-account-wrap admin-profile-menu${menuOpen ? ' is-open' : ''}`} ref={badgeRef}>
+				<button className="scanit-account-trigger" type="button" aria-haspopup="true" aria-expanded={menuOpen} aria-controls="admin-profile-menu" onClick={() => setMenuOpen((open) => !open)}>
+					<span className="scanit-account-avatar" aria-hidden="true">{initial}</span>
+					<span className="scanit-account-label">{account?.name?.split(' ')[0] || 'Profile'}</span>
+					<svg className="scanit-account-chevron" viewBox="0 0 12 12" aria-hidden="true"><path d="m2.5 4.5 3.5 3 3.5-3" /></svg>
 				</button>
-				<div id="admin-profile-menu" className="s19-account-menu" aria-hidden={!menuOpen}>
-					<div className="s19-account-summary"><b>{account?.name || name}</b><small>{account?.email || 'Administrator account'}</small></div>
+				<div id="admin-profile-menu" className="scanit-account-menu" aria-hidden={!menuOpen}>
+					<div className="scanit-account-summary"><b>{account?.name || name}</b><small>{account?.email || 'Administrator account'}</small></div>
 					<Link to="/admin/profile" tabIndex={menuOpen ? 0 : -1} onClick={() => setMenuOpen(false)}>Admin profile</Link>
 					<button type="button" tabIndex={menuOpen ? 0 : -1} onClick={handleSignOut}>Sign out</button>
 				</div>

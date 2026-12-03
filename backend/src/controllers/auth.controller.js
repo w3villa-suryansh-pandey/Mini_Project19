@@ -26,6 +26,7 @@ function publicUser(user) {
 		name: user.name,
 		email: user.email,
 		role: user.role,
+		profilePicture: user.profilePicture || '',
 	}
 }
 
@@ -291,6 +292,7 @@ async function resetPassword(req, res) {
 }
 
 async function login(req, res) {
+
 	const { email, password, role = 'user' } = req.body || {}
 	if (typeof email !== 'string' || typeof password !== 'string') {
 		return respondWithError(res, 400, 'INVALID_INPUT', 'Enter your email and password.')
@@ -301,6 +303,7 @@ async function login(req, res) {
 	if (!authTokenSecret || authTokenSecret.length < 32) {
 		return authConfigurationError(res)
 	}
+	
 
 	const user = await User.findOne({ email: email.trim().toLowerCase() }).select('+password')
 	if (!user || !user.password || !(await verifyPassword(password, user.password))) {
@@ -328,7 +331,7 @@ async function login(req, res) {
 		? subscriptionDetails(await findActiveSubscription(user._id))
 		: null
 	res.cookie('w3villa_session', sessionToken, sessionCookieOptions())
-	return res.json({ user: publicUser(user), subscription })
+	return res.json({ user: publicUser(user), subscription, requestbody: req.body })
 }
 
 function logout(req, res) {

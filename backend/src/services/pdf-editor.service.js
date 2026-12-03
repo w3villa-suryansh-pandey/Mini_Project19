@@ -12,7 +12,8 @@ const MAX_VERSIONS = 20
 const DOCUMENT_ID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i
 const USER_ID_PATTERN = /^[0-9a-f]{24}$/i
 
-const storageRoot = path.resolve(process.env.PDF_EDITOR_STORAGE_DIR || path.join(os.tmpdir(), 's19-pdf-editor'))
+const storageRoot = path.resolve(process.env.PDF_EDITOR_STORAGE_DIR || path.join(os.tmpdir(), 'scanit-pdf-editor'))
+const legacyStorageRoot = path.join(os.tmpdir(), 's19-pdf-editor')
 const workerPath = path.join(__dirname, 'pdf-editor.worker.py')
 const pythonExecutable = process.env.PDF_EDITOR_PYTHON || 'python3'
 const inFlightEdits = new Set()
@@ -20,6 +21,7 @@ const MAX_ACTIVE_WORKERS = 2
 const MAX_QUEUED_WORKERS = 8
 let activeWorkers = 0
 const workerQueue = []
+let storageMigrationPromise
 
 async function acquireWorkerSlot() {
 	if (activeWorkers < MAX_ACTIVE_WORKERS) {
@@ -137,7 +139,55 @@ async function writeMetadata(paths, metadata) {
 	await fs.rename(temporary, paths.metadata)
 }
 
+async function migrateLegacyStorage() {
+	if (process.env.PDF_EDITOR_STORAGE_DIR) return
+	if (!storageMigrationPromise) {
+		storageMigrationPromise = (async () => {
+			let users
+			try {
+				users = await fs.readdir(legacyStorageRoot, { withFileTypes: true })
+			} catch (error) {
+				if (error.code === 'ENOENT') return
+				throw error
+			}
+
+			for (const user of users) {
+				if (!user.isDirectory() || !USER_ID_PATTERN.test(user.name)) continue
+				const legacyUserDirectory = path.join(legacyStorageRoot, user.name)
+				const currentUserDirectory = path.join(storageRoot, user.name)
+				const documents = await fs.readdir(legacyUserDirectory, { withFileTypes: true })
+				for (const document of documents) {
+					if (!document.isDirectory() || !DOCUMENT_ID_PATTERN.test(document.name)) continue
+					await fs.mkdir(currentUserDirectory, { recursive: true, mode: 0o700 })
+					try {
+						await fs.rename(
+							path.join(legacyUserDirectory, document.name),
+							path.join(currentUserDirectory, document.name),
+						)
+					} catch (error) {
+						if (error.code !== 'ENOENT' && error.code !== 'EEXIST' && error.code !== 'ENOTEMPTY') throw error
+					}
+				}
+
+				try {
+					await fs.rmdir(legacyUserDirectory)
+				} catch (error) {
+					if (error.code !== 'ENOENT' && error.code !== 'ENOTEMPTY') throw error
+				}
+			}
+
+			try {
+				await fs.rmdir(legacyStorageRoot)
+			} catch (error) {
+				if (error.code !== 'ENOENT' && error.code !== 'ENOTEMPTY') throw error
+			}
+		})()
+	}
+	return storageMigrationPromise
+}
+
 async function cleanupExpiredDocuments() {
+	await migrateLegacyStorage()
 	const now = Date.now()
 	let users = []
 	try { users = await fs.readdir(storageRoot, { withFileTypes: true }) } catch { return }
@@ -215,6 +265,7 @@ async function createDocument(userId, fileBuffer, name) {
 
 async function getDocument(userId, documentId) {
 	const paths = getPaths(userId, documentId)
+	await migrateLegacyStorage()
 	const metadata = await readMetadata(paths, userId)
 	return { paths, metadata }
 }

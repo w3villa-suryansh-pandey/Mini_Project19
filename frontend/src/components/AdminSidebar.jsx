@@ -48,9 +48,9 @@ function AdminSidebar({ active = 'overview' }) {
   return (
     <aside className={`admin-sidebar${collapsed ? ' is-collapsed' : ''}`}>
       <div className="admin-sidebar-top">
-        <Link className="admin-brand" to="/admin" aria-label="S19 admin overview">
+        <Link className="admin-brand" to="/admin" aria-label="ScanIt admin overview">
           <img className="admin-brand-mark" src={logo} alt="" />
-          <span>S19 <small>ADMIN</small></span>
+          <span><em className="scanit-wordmark">ScanIt</em> <small>ADMIN</small></span>
         </Link>
         <button className="admin-sidebar-toggle" type="button" onClick={toggleSidebar} aria-label={collapsed ? 'Expand admin sidebar' : 'Collapse admin sidebar'} aria-expanded={!collapsed} title={collapsed ? 'Expand sidebar' : 'Collapse sidebar'}>
           <svg viewBox="0 0 20 20" aria-hidden="true"><path d={collapsed ? 'm7 4 6 6-6 6' : 'm13 4-6 6 6 6'} /></svg>

@@ -1,6 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
-import WorkspaceHeader from '../../components/WorkspaceHeader.jsx'
 import { getCachedCurrentUser, getUserProfile } from '../../services/api.js'
 
 const destinations = [
@@ -58,7 +57,7 @@ function WorkspaceHome() {
 
 	useEffect(() => {
 		if (cachedUser) {
-			const visitedKey = `s19-workspace-home-seen-${cachedUser.id}`
+			const visitedKey = `scanit-workspace-home-seen-${cachedUser.id}`
 			try {
 				const hasVisited = window.sessionStorage.getItem(visitedKey) === 'true'
 				setIsReturningUser(hasVisited)
@@ -76,7 +75,7 @@ function WorkspaceHome() {
 				if (!isCurrent) return
 				if (name) setFirstName(name)
 				if (profile?.id) {
-					const visitedKey = `s19-workspace-home-seen-${profile.id}`
+					const visitedKey = `scanit-workspace-home-seen-${profile.id}`
 					try {
 						const hasVisited = window.sessionStorage.getItem(visitedKey) === 'true'
 						setIsReturningUser(hasVisited)
@@ -129,12 +128,11 @@ function WorkspaceHome() {
 
 	return (
 		<main className="dashboard-layout workspace-home-layout">
-			<WorkspaceHeader />
 			<section className="dashboard-content">
 				<div className="workspace-home-main">
 					<section className="workspace-home-intro dashboard-welcome" aria-labelledby="workspace-home-title">
 						<div className="workspace-home-intro-copy">
-							<p className="dashboard-eyebrow">YOUR S19 WORKSPACE</p>
+							<p className="dashboard-eyebrow">YOUR <em className="scanit-wordmark">ScanIt</em> WORKSPACE</p>
 							<h1 id="workspace-home-title" aria-label={welcomeHeading}>{typedHeading}{welcomeReady && !isReturningUser && typedMessage.length < welcomeMessage.length && <span className="workspace-welcome-caret" aria-hidden="true" />}{welcomeReady && typedHeading === welcomeHeading && <span className="workspace-welcome-edit-figure" aria-hidden="true"><svg viewBox="0 0 24 24" focusable="false"><path d="m14.5 5.5 4 4M4 20l4.2-.8L19 8.4a2.1 2.1 0 0 0-3-3L5.2 16.2 4 20Z" /><path d="M12 20h8" /></svg></span>}</h1>
 							<p aria-label={welcomeMessage}>{typedMessage}</p>
 						</div>
@@ -144,10 +142,10 @@ function WorkspaceHome() {
 						<div className="workspace-home-visual" aria-hidden="true">
 							<div className="home-editor-window">
 								<div className="home-editor-topbar"><span className="home-editor-dots"><i /><i /><i /></span><span className="home-editor-file">Quarterly-report.pdf</span><span className="home-editor-status"><b /> All changes saved</span></div>
-								<div className="home-editor-toolbar"><span className="home-toolbar-brand">S19 <small>PDF Editor</small></span><span className="home-tool-active">↖ <small>Select</small></span><span>▤ <small>Text</small></span><span>✎ <small>Annotate</small></span><span>▧ <small>Image</small></span><span>⇩ <small>Export</small></span><button type="button" tabIndex="-1">Share ↗</button></div>
+								<div className="home-editor-toolbar"><span className="home-toolbar-brand"><em className="scanit-wordmark">ScanIt</em> <small>PDF Editor</small></span><span className="home-tool-active">↖ <small>Select</small></span><span>▤ <small>Text</small></span><span>✎ <small>Annotate</small></span><span>▧ <small>Image</small></span><span>⇩ <small>Export</small></span><button type="button" tabIndex="-1">Share ↗</button></div>
 								<div className="home-editor-body">
 									<aside className="home-editor-sidebar"><span className="home-sidebar-heading">PAGES <b>＋</b></span><div className="home-page-thumb selected"><span>01</span><i /><i /><i /><b>01</b></div><div className="home-page-thumb"><span>02</span><i /><i /><i /><b>02</b></div><div className="home-page-thumb"><span>03</span><i /><i /><i /><b>03</b></div></aside>
-									<div className="home-editor-canvas"><div className="home-document"><span className="home-document-label">S19  /  BUSINESS REPORT</span><h3>Building better<br />workflows.</h3><p className="home-document-subtitle">Quarterly progress &amp; what comes next</p><div className="home-document-rule" /><div className="home-document-columns"><div><b>01</b><strong>Less busywork</strong><p>Simple tools help teams focus on the work that matters.</p></div><div><b>02</b><strong>More momentum</strong><p>Turn everyday documents into clear next steps.</p></div></div><div className="home-document-chart"><span>YOUR QUARTER AT A GLANCE</span><div><i /><i /><i /><i /><i /><i /><i /><i /></div></div><small className="home-document-footer">S19 WORKSPACE <span>01</span></small></div></div>
+									<div className="home-editor-canvas"><div className="home-document"><span className="home-document-label"><em className="scanit-wordmark">ScanIt</em>  /  BUSINESS REPORT</span><h3>Building better<br />workflows.</h3><p className="home-document-subtitle">Quarterly progress &amp; what comes next</p><div className="home-document-rule" /><div className="home-document-columns"><div><b>01</b><strong>Less busywork</strong><p>Simple tools help teams focus on the work that matters.</p></div><div><b>02</b><strong>More momentum</strong><p>Turn everyday documents into clear next steps.</p></div></div><div className="home-document-chart"><span>YOUR QUARTER AT A GLANCE</span><div><i /><i /><i /><i /><i /><i /><i /><i /></div></div><small className="home-document-footer"><em className="scanit-wordmark">ScanIt</em> WORKSPACE <span>01</span></small></div></div>
 									</div>
 								</div>
 							<div className="home-editor-float home-float-left"><span>✦</span><div><b>Ready when you are</b><small>Your tools, all in one place</small></div></div>

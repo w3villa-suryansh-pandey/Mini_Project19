@@ -22,7 +22,7 @@ async function authenticate(req, res, next) {
 	}
 
 	const user = await User.findById(payload.sub)
-		.select('_id name email role isActive emailVerifiedAt')
+		.select('_id name email role profilePicture isActive emailVerifiedAt')
 		.lean()
 
 	if (!user || !user.isActive) {

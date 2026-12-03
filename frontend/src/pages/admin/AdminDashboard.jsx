@@ -5,6 +5,32 @@ import AdminSidebar from '../../components/AdminSidebar.jsx'
 import { getAdminActiveSubscriberCount, getAdminPlans, getAdminUsers, getSubscriptionExpiryJob } from '../../services/api.js'
 
 const activity = []
+const SUMMARY_CACHE_TTL_MS = 30_000
+let cachedSummary = null
+let summaryCachedAt = 0
+let summaryRequest = null
+
+function loadAdminSummary() {
+	if (cachedSummary && Date.now() - summaryCachedAt < SUMMARY_CACHE_TTL_MS) {
+		return Promise.resolve(cachedSummary)
+	}
+	if (summaryRequest) return summaryRequest
+
+	summaryRequest = Promise.all([getAdminUsers(), getAdminPlans(), getSubscriptionExpiryJob(), getAdminActiveSubscriberCount()])
+		.then(([{ users }, { plans }, { job }, { count: activeSubscribers }]) => {
+			cachedSummary = [
+				{ label: 'Total users', value: users.length, change: 'Registered accounts', tone: 'green' },
+				{ label: 'Active plans', value: plans.filter((plan) => plan.isActive).length, change: 'Available to users', tone: 'blue' },
+				{ label: 'Active subscribers', value: activeSubscribers, change: 'Paid access now', tone: 'green' },
+				{ label: 'Cron jobs', value: job ? 1 : 0, change: job?.status || 'Not created', tone: 'amber' },
+			]
+			summaryCachedAt = Date.now()
+			return cachedSummary
+		})
+		.finally(() => { summaryRequest = null })
+
+	return summaryRequest
+}
 
 function AdminDashboard() {
 	const [summary, setSummary] = useState(null)
@@ -12,15 +38,10 @@ function AdminDashboard() {
 
 	useEffect(() => {
 		let isCurrent = true
-		Promise.all([getAdminUsers(), getAdminPlans(), getSubscriptionExpiryJob(), getAdminActiveSubscriberCount()])
-			.then(([{ users }, { plans }, { job }, { count: activeSubscribers }]) => {
-				if (!isCurrent) return
-				setSummary([
-					{ label: 'Total users', value: users.length, change: 'Registered accounts', tone: 'green' },
-					{ label: 'Active plans', value: plans.filter((plan) => plan.isActive).length, change: 'Available to users', tone: 'blue' },
-					{ label: 'Active subscribers', value: activeSubscribers, change: 'Paid access now', tone: 'green' },
-					{ label: 'Cron jobs', value: job ? 1 : 0, change: job?.status || 'Not created', tone: 'amber' },
-				])
+		if (cachedSummary && Date.now() - summaryCachedAt < SUMMARY_CACHE_TTL_MS) setSummary(cachedSummary)
+		loadAdminSummary()
+			.then((nextSummary) => {
+				if (isCurrent) setSummary(nextSummary)
 			})
 			.catch((error) => {
 				if (isCurrent) setSummaryError(error.message)

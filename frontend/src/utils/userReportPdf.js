@@ -90,9 +90,9 @@ export async function downloadAdminUserReport(detail) {
 	if (!detail?.user) throw new Error('User information is not available for download.')
 	const { user, purchases = [] } = detail
 	const pdf = await PDFDocument.create()
-	pdf.setTitle(`S19 user report - ${pdfText(user.name)}`)
+	pdf.setTitle(`ScanIt user report - ${pdfText(user.name)}`)
 	pdf.setSubject('User profile, account information, and subscription purchase history')
-	pdf.setCreator('S19 Admin')
+	pdf.setCreator('ScanIt Admin')
 	const regular = await pdf.embedFont(StandardFonts.Helvetica)
 	const bold = await pdf.embedFont(StandardFonts.HelveticaBold)
 	const profilePhoto = await embedProfilePhoto(pdf, user.profilePicture)
@@ -136,7 +136,7 @@ export async function downloadAdminUserReport(detail) {
 	}
 
 	addPage()
-	page.drawText('S19  /  ADMIN ACCOUNT REPORT', { x: MARGIN, y: y - 2, size: 8, font: bold, color: COLORS.blue, characterSpacing: 1 })
+	page.drawText('ScanIt  /  ADMIN ACCOUNT REPORT', { x: MARGIN, y: y - 2, size: 8, font: bold, color: COLORS.blue, characterSpacing: 1 })
 	y -= 30
 	const photoSize = 64
 	const photoX = PAGE.width - MARGIN - photoSize
@@ -202,7 +202,7 @@ export async function downloadAdminUserReport(detail) {
 	const pages = pdf.getPages()
 	pages.forEach((pdfPage, index) => {
 		pdfPage.drawLine({ start: { x: MARGIN, y: MARGIN }, end: { x: PAGE.width - MARGIN, y: MARGIN }, thickness: 0.6, color: COLORS.line })
-		pdfPage.drawText(`S19  |  Generated ${formatDate(new Date(), true)}`, {
+		pdfPage.drawText(`ScanIt  |  Generated ${formatDate(new Date(), true)}`, {
 			x: MARGIN, y: MARGIN - 13, size: 7, font: regular, color: COLORS.muted,
 		})
 		const pageLabel = `Page ${index + 1} of ${pages.length}`
@@ -217,7 +217,7 @@ export async function downloadAdminUserReport(detail) {
 	const url = URL.createObjectURL(blob)
 	const link = document.createElement('a')
 	link.href = url
-	link.download = `s19-user-report-${(user.email || user.id || 'details').replace(/[^a-z0-9]+/gi, '-')}.pdf`
+	link.download = `scanit-user-report-${(user.email || user.id || 'details').replace(/[^a-z0-9]+/gi, '-')}.pdf`
 	document.body.append(link)
 	link.click()
 	link.remove()

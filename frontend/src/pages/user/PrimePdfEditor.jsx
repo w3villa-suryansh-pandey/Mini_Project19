@@ -1,6 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { Link, useLocation, useNavigate } from 'react-router-dom'
-import WorkspaceHeader from '../../components/WorkspaceHeader.jsx'
 
 import {
 	applyPdfEditorChanges,
@@ -1742,7 +1741,6 @@ function PrimePdfEditor() {
 
 	return (
 		<main className="dashboard-layout prime-pdf-editor-page">
-			<WorkspaceHeader active="editor" />
 			<section className="dashboard-content">
 
 				<div className="document-editor-main">

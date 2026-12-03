@@ -1,6 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
-import WorkspaceHeader from '../../components/WorkspaceHeader.jsx'
 import { getCachedCurrentUser, getUserProfile, getUserSubscription } from '../../services/api.js'
 
 function ActionIcon({ type }) {
@@ -60,7 +59,7 @@ function UserDashboard() {
 			.then(({ profile: savedProfile }) => {
 				if (isCurrent) {
 					setProfile({
-						name: savedProfile.name || 'S19 user',
+						name: savedProfile.name || 'ScanIt user',
 						email: savedProfile.email || '',
 					})
 				}
@@ -111,7 +110,6 @@ function UserDashboard() {
 
 	return (
 		<main className="dashboard-layout">
-			<WorkspaceHeader active="/dashboard" />
 			<section className="dashboard-content">
 				<div className="dashboard-main">
 					<div className="dashboard-page-heading">
