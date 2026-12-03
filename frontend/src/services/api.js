@@ -263,6 +263,17 @@ export function getAdminUserDetails(userId) {
 	return request(`/api/admin/users/${encodeURIComponent(userId)}`)
 }
 
+export function setAdminUserActive(userId, isActive) {
+	return request(`/api/admin/users/${encodeURIComponent(userId)}/status`, {
+		method: 'PATCH',
+		body: JSON.stringify({ isActive }),
+	})
+}
+
+export function deleteAdminUser(userId) {
+	return request(`/api/admin/users/${encodeURIComponent(userId)}`, { method: 'DELETE' })
+}
+
 export function getAdminActiveSubscriberCount() {
 	return request('/api/admin/subscriptions/active-count')
 }

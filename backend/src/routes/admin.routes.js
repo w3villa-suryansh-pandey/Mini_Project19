@@ -85,6 +85,42 @@ router.get('/users/:userId', async (req, res) => {
 	})
 })
 
+router.patch('/users/:userId/status', async (req, res) => {
+	if (!mongoose.Types.ObjectId.isValid(req.params.userId)) {
+		return res.status(404).json({ error: { message: 'User not found.' } })
+	}
+	if (typeof req.body?.isActive !== 'boolean') {
+		return res.status(400).json({ error: { message: 'Provide a valid active status.' } })
+	}
+
+	const user = await User.findOneAndUpdate(
+		{ _id: req.params.userId, role: 'user' },
+		{ $set: { isActive: req.body.isActive } },
+		{ new: true }
+	).select('_id isActive').lean()
+	if (!user) return res.status(404).json({ error: { message: 'User not found.' } })
+
+	return res.json({
+		user: {
+			id: user._id.toString(),
+			status: user.isActive ? 'Active' : 'Inactive',
+		},
+	})
+})
+
+router.delete('/users/:userId', async (req, res) => {
+	if (!mongoose.Types.ObjectId.isValid(req.params.userId)) {
+		return res.status(404).json({ error: { message: 'User not found.' } })
+	}
+
+	const user = await User.findOneAndDelete({ _id: req.params.userId, role: 'user' })
+		.select('_id')
+		.lean()
+	if (!user) return res.status(404).json({ error: { message: 'User not found.' } })
+
+	return res.json({ message: 'User removed. Purchase records have been retained.' })
+})
+
 router.get('/subscriptions/active-count', async (req, res) => {
 	const now = new Date()
 	const userIds = await Subscription.distinct('userId', {

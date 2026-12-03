@@ -12781,6 +12781,30 @@ body {
 
 .users-panel .admin-user-row { cursor: pointer; }
 .users-panel .admin-user-row:focus-visible { outline: 2px solid #818cf8; outline-offset: -2px; }
+.admin-inline-notice.is-error { color: #b3414c; }
+.admin-user-row-actions { display: flex; align-items: center; justify-content: flex-end; gap: 6px; white-space: nowrap; }
+.user-account-toggle,
+.user-remove-action {
+  min-height: 28px;
+  padding: 0 8px;
+  border: 1px solid;
+  border-radius: 7px;
+  font: inherit;
+  font-size: 9px;
+  font-weight: 700;
+  cursor: pointer;
+}
+.user-account-toggle.is-active { border-color: #f0d7b5; color: #9a5a16; background: #fff8eb; }
+.user-account-toggle.is-inactive { border-color: #bfe5d5; color: #23755e; background: #effaf5; }
+.user-remove-action { border-color: #f1d3d5; color: #b3414c; background: #fff7f7; }
+.user-account-toggle:disabled,
+.user-remove-action:disabled { cursor: wait; opacity: .6; }
+.user-account-toggle:focus-visible,
+.user-remove-action:focus-visible { outline: 2px solid #6d86a9; outline-offset: 2px; }
+:root[data-theme='dark'] .admin-inline-notice.is-error { color: #ffb6bd; }
+:root[data-theme='dark'] .user-account-toggle.is-active { border-color: #78583d; color: #efa967; background: #3b3025; }
+:root[data-theme='dark'] .user-account-toggle.is-inactive { border-color: #3e6d60; color: #69c7a5; background: #22372f; }
+:root[data-theme='dark'] .user-remove-action { border-color: #71464e; color: #ffb6bd; background: #3b292f; }
 .user-details-trigger {
   display: grid;
   min-width: 0;

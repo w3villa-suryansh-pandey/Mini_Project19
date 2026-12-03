@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import AccountBadge from '../../components/AccountBadge.jsx'
 import AdminSidebar from '../../components/AdminSidebar.jsx'
-import { getAdminUserDetails, getAdminUsers } from '../../services/api.js'
+import { deleteAdminUser, getAdminUserDetails, getAdminUsers, setAdminUserActive } from '../../services/api.js'
 import { downloadAdminUserReport } from '../../utils/userReportPdf.js'
 
 const PAGE_SIZE = 5
@@ -20,6 +20,9 @@ function Users() {
 	const [selectedUserDetails, setSelectedUserDetails] = useState(null)
 	const [isDetailsLoading, setIsDetailsLoading] = useState(false)
 	const [detailsError, setDetailsError] = useState('')
+	const [userActionId, setUserActionId] = useState('')
+	const [actionNotice, setActionNotice] = useState('')
+	const [actionError, setActionError] = useState('')
 
 	useEffect(() => {
 		let isCurrent = true
@@ -95,6 +98,45 @@ function Users() {
 		}
 	}
 
+	async function toggleUserStatus(user) {
+		const isActive = user.status !== 'Active'
+		if (!isActive && !window.confirm(`Deactivate ${user.name}? They will lose access until reactivated.`)) return
+
+		setUserActionId(user.id)
+		setActionNotice('')
+		setActionError('')
+		try {
+			const { user: updatedUser } = await setAdminUserActive(user.id, isActive)
+			setUsers((current) => current.map((item) => item.id === user.id ? { ...item, status: updatedUser.status } : item))
+			setSelectedUserDetails((current) => current?.user.id === user.id
+				? { ...current, user: { ...current.user, status: updatedUser.status } }
+				: current)
+			setActionNotice(`${user.name} is now ${updatedUser.status.toLowerCase()}.`)
+		} catch (error) {
+			setActionError(error.message || 'Could not update this account.')
+		} finally {
+			setUserActionId('')
+		}
+	}
+
+	async function removeUser(user) {
+		if (!window.confirm(`Permanently remove ${user.name}? Their account and profile will be deleted. Purchase records will be retained.`)) return
+
+		setUserActionId(user.id)
+		setActionNotice('')
+		setActionError('')
+		try {
+			const result = await deleteAdminUser(user.id)
+			setUsers((current) => current.filter((item) => item.id !== user.id))
+			if (selectedUserId === user.id) closeUserDetails()
+			setActionNotice(result.message || `${user.name} was removed.`)
+		} catch (error) {
+			setActionError(error.message || 'Could not remove this account.')
+		} finally {
+			setUserActionId('')
+		}
+	}
+
 	function closeUserDetails() {
 		setSelectedUserId('')
 		setSelectedUserDetails(null)
@@ -144,6 +186,8 @@ function Users() {
 							<div><h2>User listing</h2><p>{filteredUsers.length} accounts found</p></div>
 							<span className="admin-demo-tag">LIVE DATABASE</span>
 						</div>
+						{actionNotice && <p className="admin-inline-notice" role="status">{actionNotice}</p>}
+						{actionError && <p className="admin-inline-notice is-error" role="alert">{actionError}</p>}
 						<div className="users-toolbar">
 							<label className="admin-search-wrap">
 								<svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="8.5" cy="8.5" r="5.5" /><path d="m13 13 4 4" /></svg>
@@ -164,7 +208,11 @@ function Users() {
 											<td><div className="table-user"><span className="admin-user-avatar sage">{user.name.split(' ').map((part) => part[0]).join('')}</span><button className="user-details-trigger" type="button" onClick={() => showUserDetails(user.id)}><strong>{user.name}</strong><small>{user.email}</small></button></div></td>
 											<td><span className={`user-status ${user.status.toLowerCase()}`}><span />{user.status}</span></td>
 											<td className="joined-date">{new Intl.DateTimeFormat(undefined, { dateStyle: 'medium' }).format(new Date(user.createdAt))}</td>
-											<td><button className="row-action user-details-action" type="button" aria-label={`View details for ${user.name}`} title="View user details" onClick={() => showUserDetails(user.id)}>↗</button></td>
+											<td><div className="admin-user-row-actions">
+												<button className="row-action user-details-action" type="button" aria-label={`View details for ${user.name}`} title="View user details" onClick={() => showUserDetails(user.id)}>↗</button>
+												<button className={`user-account-toggle ${user.status === 'Active' ? 'is-active' : 'is-inactive'}`} type="button" onClick={() => toggleUserStatus(user)} disabled={Boolean(userActionId)}>{userActionId === user.id ? 'Saving…' : user.status === 'Active' ? 'Deactivate' : 'Activate'}</button>
+												<button className="delete-plan-button user-remove-action" type="button" onClick={() => removeUser(user)} disabled={Boolean(userActionId)}>{userActionId === user.id ? 'Saving…' : 'Remove'}</button>
+											</div></td>
 										</tr>
 									))}
 									{visibleUsers.length === 0 && <tr><td className="empty-users" colSpan="4">{isLoading ? 'Loading users…' : loadError || (users.length ? 'No users match these filters.' : 'No user records found.')}</td></tr>}
