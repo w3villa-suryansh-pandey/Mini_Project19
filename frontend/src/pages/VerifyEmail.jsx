@@ -65,9 +65,9 @@ function VerifyEmail() {
       <section className="verify-content" aria-live="polite" aria-busy={status === 'verifying'}>
         <div className="verify-wordmark">
           <img className="verify-mark" src={logo} alt="" />
-          <span>S19</span>
+          <span className="scanit-wordmark">ScanIt</span>
         </div>
-        <p className="eyebrow">S19 ACCOUNT</p>
+        <p className="eyebrow"><em className="scanit-wordmark">ScanIt</em> ACCOUNT</p>
         <h1>{status === 'verified' ? 'Email verified' : status === 'error' ? 'Verification link issue' : 'Verify your email'}</h1>
         <p>{message}</p>
         {status !== 'verifying' && <Link className="verify-signin-link" to="/login">Return to sign in</Link>}

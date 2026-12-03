@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import logo from '../assets/logo.png'
 import '../styles/aurora.css'
 import { getPricingPlans } from '../services/api.js'
@@ -100,14 +100,19 @@ const landingWelcomeTitle = 'Your Documents. Your Creativity. One Workspace.'
 const landingWelcomePrefix = 'Your Documents. Your Creativity. '
 const landingWelcomeAccent = 'One Workspace.'
 const landingWelcomeDescription = 'Edit, convert, compress, and organize your documents with powerful tools designed to make everyday work effortless.'
-const landingWelcomeVisitKey = 's19-landing-welcome-seen'
+const landingWelcomeVisitKey = 'scanit-landing-welcome-seen'
 
 function LandingPage({ notice = '' }) {
+	const landingRef = useRef(null)
+	const featureSectionRef = useRef(null)
+	const scrollProgressRef = useRef(null)
 	const [plans, setPlans] = useState(defaultPlans)
 	const [plansLoading, setPlansLoading] = useState(true)
 	const [plansError, setPlansError] = useState(false)
 	const [headerScrolled, setHeaderScrolled] = useState(() => window.scrollY > 24)
 	const [logoSpinKey, setLogoSpinKey] = useState(0)
+	const [activeSection, setActiveSection] = useState('home')
+	const [activeFeatureIndex, setActiveFeatureIndex] = useState(0)
 	const [typedWelcomeLength, setTypedWelcomeLength] = useState(() => {
 		try {
 			return window.sessionStorage.getItem(landingWelcomeVisitKey) === 'true'
@@ -125,10 +130,128 @@ function LandingPage({ notice = '' }) {
 	}
 
 	useEffect(() => {
-		const updateHeader = () => setHeaderScrolled(window.scrollY > 24)
-		window.addEventListener('scroll', updateHeader, { passive: true })
-		updateHeader()
-		return () => window.removeEventListener('scroll', updateHeader)
+		function updateScrollState() {
+			const scrollTop = window.scrollY || document.documentElement.scrollTop
+			const maxScroll = document.documentElement.scrollHeight - window.innerHeight
+			const progress = maxScroll > 0 ? Math.min(scrollTop / maxScroll, 1) : 0
+			if (scrollProgressRef.current) {
+				scrollProgressRef.current.style.transform = `scaleX(${progress})`
+				scrollProgressRef.current.setAttribute('aria-valuenow', String(Math.round(progress * 100)))
+			}
+			const isScrolled = scrollTop > 24
+			setHeaderScrolled((current) => current === isScrolled ? current : isScrolled)
+		}
+		window.addEventListener('scroll', updateScrollState, { passive: true })
+		window.addEventListener('resize', updateScrollState)
+		updateScrollState()
+		return () => {
+			window.removeEventListener('scroll', updateScrollState)
+			window.removeEventListener('resize', updateScrollState)
+		}
+	}, [])
+
+	useEffect(() => {
+		const page = landingRef.current
+		if (!page) return undefined
+
+		const sections = ['home', 'tools', 'features', 'pricing', 'about']
+			.map((id) => page.querySelector(`#${id}`))
+			.filter(Boolean)
+		if (!('IntersectionObserver' in window) || sections.length === 0) return undefined
+
+		const sectionObserver = new IntersectionObserver((entries) => {
+			const visibleSection = entries
+				.filter((entry) => entry.isIntersecting)
+				.sort((first, second) => first.boundingClientRect.top - second.boundingClientRect.top)[0]
+			if (visibleSection) {
+				const sectionId = visibleSection.target.id
+				setActiveSection((current) => current === sectionId ? current : sectionId)
+			}
+		}, { rootMargin: '-18% 0px -62% 0px', threshold: 0 })
+
+		sections.forEach((section) => sectionObserver.observe(section))
+		return () => sectionObserver.disconnect()
+	}, [])
+
+	useEffect(() => {
+		const page = landingRef.current
+		if (!page || window.matchMedia('(prefers-reduced-motion: reduce)').matches) return undefined
+		const revealTargets = page.querySelectorAll('[data-scroll-reveal]')
+		if (!revealTargets.length) return undefined
+		if (!('IntersectionObserver' in window)) return undefined
+
+		page.classList.add('has-scroll-reveals')
+		const revealObserver = new IntersectionObserver((entries) => {
+			entries.forEach((entry) => {
+				entry.target.classList.toggle('is-revealed', entry.isIntersecting)
+			})
+		}, { threshold: 0.12, rootMargin: '0px 0px -48px 0px' })
+
+		revealTargets.forEach((target) => revealObserver.observe(target))
+		return () => {
+			revealObserver.disconnect()
+			page.classList.remove('has-scroll-reveals')
+		}
+	}, [])
+
+	useEffect(() => {
+		const section = featureSectionRef.current
+		if (!section || window.matchMedia('(prefers-reduced-motion: reduce)').matches) return undefined
+
+		const stageCount = featureCards.length
+		let frame = 0
+		function updateFeatureStage() {
+			frame = 0
+			const stickyPanel = section.querySelector('.landing-feature-sticky')
+			const sectionTop = section.getBoundingClientRect().top + window.scrollY
+			const scrollDistance = section.offsetHeight - (stickyPanel?.getBoundingClientRect().height ?? window.innerHeight)
+			const progress = scrollDistance > 0
+				? Math.max(0, Math.min((window.scrollY - sectionTop) / scrollDistance, 1))
+				: 0
+			const stage = Math.min(stageCount - 1, Math.floor(progress * stageCount))
+			const nextFeatureIndex = stage
+			setActiveFeatureIndex((current) => current === nextFeatureIndex ? current : nextFeatureIndex)
+		}
+		function scheduleFeatureStageUpdate() {
+			if (!frame) frame = window.requestAnimationFrame(updateFeatureStage)
+		}
+
+		window.addEventListener('scroll', scheduleFeatureStageUpdate, { passive: true })
+		window.addEventListener('resize', scheduleFeatureStageUpdate)
+		scheduleFeatureStageUpdate()
+		return () => {
+			window.removeEventListener('scroll', scheduleFeatureStageUpdate)
+			window.removeEventListener('resize', scheduleFeatureStageUpdate)
+			if (frame) window.cancelAnimationFrame(frame)
+		}
+	}, [])
+
+	useEffect(() => {
+		const parallaxTargets = landingRef.current?.querySelectorAll('[data-scroll-parallax]')
+		if (!parallaxTargets?.length || window.matchMedia('(prefers-reduced-motion: reduce)').matches) return undefined
+
+		let frame = 0
+		function updateParallax() {
+			frame = 0
+			const viewportCenter = window.innerHeight / 2
+			parallaxTargets.forEach((target) => {
+				const rect = target.getBoundingClientRect()
+				const offset = Math.max(-24, Math.min(24, (viewportCenter - (rect.top + rect.height / 2)) * 0.035))
+				target.style.setProperty('--landing-parallax-y', `${offset.toFixed(1)}px`)
+			})
+		}
+		function scheduleParallaxUpdate() {
+			if (!frame) frame = window.requestAnimationFrame(updateParallax)
+		}
+
+		window.addEventListener('scroll', scheduleParallaxUpdate, { passive: true })
+		window.addEventListener('resize', scheduleParallaxUpdate)
+		scheduleParallaxUpdate()
+		return () => {
+			window.removeEventListener('scroll', scheduleParallaxUpdate)
+			window.removeEventListener('resize', scheduleParallaxUpdate)
+			if (frame) window.cancelAnimationFrame(frame)
+		}
 	}, [])
 
 	useEffect(() => {
@@ -170,7 +293,8 @@ function LandingPage({ notice = '' }) {
 	}, [])
 
 	return (
-		<main className="landing-page aurora-background">
+		<main className="landing-page aurora-background" ref={landingRef}>
+			<div className="landing-scroll-progress" ref={scrollProgressRef} role="progressbar" aria-label="Page scroll progress" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" />
 			
                
                  <header className={`landing-header${headerScrolled ? ' is-scrolled' : ''}`}>
@@ -178,15 +302,15 @@ function LandingPage({ notice = '' }) {
 
                       <button className={`landing-brand landing-home-logo${logoSpinKey ? ' is-spinning' : ''}`} type="button" onClick={handleLandingLogoClick} aria-label="Scroll to top of page">
                           <img key={logoSpinKey} src={logo} alt="" />
-                          <span>S19</span>
+                          <span className="scanit-wordmark">ScanIt</span>
                        </button>
 
                         <nav className="landing-nav" aria-label="Main navigation">
-  <a href="#home">Home</a>
-  <a href="#tools">Tools</a>
-  <a href="#features">Features</a>
-  <a href="#pricing">Pricing</a>
-  <a href="#about">About</a>
+  <a className={activeSection === 'home' ? 'is-active' : undefined} href="#home" aria-current={activeSection === 'home' ? 'location' : undefined}>Home</a>
+  <a className={activeSection === 'tools' ? 'is-active' : undefined} href="#tools" aria-current={activeSection === 'tools' ? 'location' : undefined}>Tools</a>
+  <a className={activeSection === 'features' ? 'is-active' : undefined} href="#features" aria-current={activeSection === 'features' ? 'location' : undefined}>Features</a>
+  <a className={activeSection === 'pricing' ? 'is-active' : undefined} href="#pricing" aria-current={activeSection === 'pricing' ? 'location' : undefined}>Pricing</a>
+  <a className={activeSection === 'about' ? 'is-active' : undefined} href="#about" aria-current={activeSection === 'about' ? 'location' : undefined}>About</a>
 </nav>
 
                    <div className="landing-header-actions">
@@ -209,10 +333,10 @@ function LandingPage({ notice = '' }) {
 			{notice && <p className="landing-auth-notice landing-container" role="status">{notice} <Link to="/login">Return to sign in</Link></p>}
 
 			<section className="landing-hero landing-container" id="home" aria-labelledby="landing-hero-title">
-				<div className="landing-hero-copy">
-					<div className="landing-hero-brand" aria-label="S19 workspace">
+				<div className="landing-hero-copy" data-scroll-reveal>
+					<div className="landing-hero-brand" aria-label="ScanIt workspace">
 						<img src={logo} alt="" />
-						<span>S19</span>
+						<span className="scanit-wordmark">ScanIt</span>
 						<small><h2>WORKSPACE</h2></small>
 					</div>
 					
@@ -240,8 +364,8 @@ function LandingPage({ notice = '' }) {
 					<div className="landing-trust-note"><span aria-hidden="true">✓</span> <h2>A faster way to manage PDF and document tasks.</h2></div>
 				</div>
 
-				<div className="landing-visual" aria-label="Preview of the S19 document workspace">
-					<div className="landing-visual-glow" />
+				<div className="landing-visual" aria-label="Preview of the ScanIt document workspace" data-scroll-reveal>
+					<div className="landing-visual-glow" data-scroll-parallax />
 					<div className="landing-document-card">
 						<div className="landing-document-topbar">
 							<span className="landing-document-badge">PDF</span>
@@ -269,38 +393,51 @@ function LandingPage({ notice = '' }) {
 				</div>
 			</section>
 
-			<section className="landing-tools-strip landing-container" id="tools" aria-label="S19 tools">
-				<span>DESIGNED FOR DAILY WORK</span>
-				<strong>PDF editor</strong><i />
-				<strong>Document editor</strong><i />
-				<strong>File converter</strong><i />
-				<strong>Writing pad</strong>
+			<section className="landing-tools-strip landing-tools-box landing-container" id="tools" aria-labelledby="landing-tools-title" data-scroll-reveal>
+				<div className="landing-tools-heading" data-scroll-reveal>
+					<p className="landing-eyebrow">TOOLS TO MAKE WORK EASIER</p>
+					<h2 id="landing-tools-title">Five tools. One focused workspace.</h2>
+					<p>Everything you need to edit, organize, and create your documents.</p>
+				</div>
+				<ol className="landing-tools-list">
+					{featureCards.map((feature) => (
+						<li className={`landing-tool-card accent-${feature.accent}`} key={feature.number} data-scroll-reveal>
+							<span className="landing-tool-number" aria-hidden="true">{feature.number}</span>
+							<span className="landing-tool-icon" aria-hidden="true">{feature.icon}</span>
+							<strong>{feature.title}</strong>
+						</li>
+					))}
+				</ol>
 			</section>
 
-			<section className="landing-features landing-container section-anchor" id="features" aria-labelledby="landing-features-title">
-				<div className="landing-section-heading">
-					<div>
-						<p className="landing-eyebrow">A LITTLE LESS BUSYWORK</p>
-						<h2 id="landing-features-title">Everything your workflow needs.</h2>
+			<section className="landing-features landing-features-scroll landing-container section-anchor" id="features" aria-labelledby="landing-features-title" ref={featureSectionRef}>
+				<div className="landing-feature-sticky">
+					<div className="landing-feature-panel">
+						<div className="landing-feature-heading" data-scroll-reveal>
+							<p className="landing-eyebrow">A LITTLE LESS BUSYWORK</p>
+							<h2 id="landing-features-title">Everything your workflow needs.</h2>
+							<p>Move from documents to deliverables without slowing down your momentum.</p>
+						</div>
+						<div className="landing-feature-showcase" aria-live="polite">
+							{featureCards.map((feature, index) => (
+								<article
+									className={`landing-feature-point accent-${feature.accent}${activeFeatureIndex === index ? ' is-active' : ''}`}
+									key={feature.number}
+									aria-hidden={activeFeatureIndex >= 0 && activeFeatureIndex !== index}
+								>
+									<span className="landing-feature-point-icon" aria-hidden="true">{feature.icon}</span>
+									<span className="landing-feature-point-number">FEATURE {feature.number}</span>
+									<h3>{feature.title}</h3>
+									<p>{feature.description}</p>
+								</article>
+							))}
+						</div>
 					</div>
-					<p>Move from documents to deliverables without slowing down your momentum.</p>
-				</div>
-				<div className="landing-feature-grid">
-					{featureCards.map((feature) => (
-						<article className={`landing-feature-card accent-${feature.accent}`} key={feature.number}>
-							<div className="landing-feature-card-top">
-								<span className="landing-feature-icon">{feature.icon}</span>
-								<span className="landing-feature-number">{feature.number}</span>
-							</div>
-							<h3>{feature.title}</h3>
-							<p>{feature.description}</p>
-						</article>
-					))}
 				</div>
 			</section>
 
 			<section className="landing-workflow landing-container" aria-labelledby="landing-workflow-title">
-				<div className="landing-section-heading compact">
+				<div className="landing-section-heading compact" data-scroll-reveal>
 					<div>
 						<p className="landing-eyebrow">HOW IT WORKS</p>
 						<h2 id="landing-workflow-title">Three steps, zero clutter.</h2>
@@ -308,7 +445,7 @@ function LandingPage({ notice = '' }) {
 				</div>
 				<div className="landing-workflow-grid">
 					{steps.map((step) => (
-						<div className="landing-workflow-step" key={step.label}>
+						<div className="landing-workflow-step" key={step.label} data-scroll-reveal>
 							<span className="landing-step-badge">{step.label}</span>
 							<h3>{step.title}</h3>
 							<p>{step.description}</p>
@@ -318,18 +455,18 @@ function LandingPage({ notice = '' }) {
 			</section>
 
 			<section className="landing-file-tools-preview workspace-home-file-tools landing-container" aria-labelledby="landing-file-tools-title">
-				<div className="workspace-home-file-tools-heading">
+				<div className="workspace-home-file-tools-heading" data-scroll-reveal>
 					<p className="dashboard-eyebrow">CONVERT &amp; COMPRESS</p>
 					<h2 id="landing-file-tools-title">Make every file work better.</h2>
 					<p>Switch formats or shrink large files with simple, focused tools.</p>
 				</div>
 				<div className="workspace-home-file-tools-grid">
-					<article className="home-file-tool-card home-convert-card" aria-label="File conversion preview">
+					<article className="home-file-tool-card home-convert-card" aria-label="File conversion preview" data-scroll-reveal>
 						<div className="home-file-tool-card-heading"><span className="home-file-tool-icon" aria-hidden="true">⇄</span><div><small>FILE CONVERTER</small><strong>Switch formats</strong></div><span className="home-file-tool-menu" aria-hidden="true">···</span></div>
 						<div className="home-convert-flow"><div className="home-convert-file"><span className="home-format-icon format-docx">W</span><span><b>Project brief</b><small>Word document</small></span><strong>.DOCX</strong></div><span className="home-convert-arrow" aria-hidden="true">→</span><div className="home-convert-file result"><span className="home-format-icon format-pdf">PDF</span><span><b>Project brief</b><small>Ready to share</small></span><strong>.PDF</strong></div></div>
 						<div className="home-file-tool-footer"><span><i /> Conversion preview</span><Link className="landing-preview-link" to="/signup">Try converter <span aria-hidden="true">↗</span></Link></div>
 					</article>
-					<article className="home-file-tool-card home-compress-card" aria-label="File compression preview">
+					<article className="home-file-tool-card home-compress-card" aria-label="File compression preview" data-scroll-reveal>
 						<div className="home-file-tool-card-heading"><span className="home-file-tool-icon compress-icon" aria-hidden="true">⌁</span><div><small>FILE COMPRESSOR</small><strong>Keep files lightweight</strong></div><span className="home-file-tool-menu" aria-hidden="true">···</span></div>
 						<div className="home-compress-file"><span className="home-format-icon format-zip">▣</span><span><b>Project-assets.zip</b><small>Optimized for sharing</small></span><span className="home-compress-saved">−64%</span></div>
 						<div className="home-compress-sizes"><span><small>ORIGINAL</small><b>24.8 <i>MB</i></b></span><span className="home-size-arrow" aria-hidden="true">→</span><span><small>COMPRESSED</small><b>8.9 <i>MB</i></b></span></div>
@@ -340,14 +477,14 @@ function LandingPage({ notice = '' }) {
 			</section>
 
 			<section className="landing-benefits landing-container" aria-labelledby="landing-benefits-title">
-				<div className="landing-benefits-copy">
-					<p className="landing-eyebrow">WHY S19</p>
+				<div className="landing-benefits-copy" data-scroll-reveal>
+					<p className="landing-eyebrow">WHY <em className="scanit-wordmark">ScanIt</em></p>
 					<h2 id="landing-benefits-title">Built to keep work moving.</h2>
-					<p>S19 brings document editing, file conversion, compression, and writing into a single premium workspace so your workflow stays focused and efficient.</p>
+					<p>ScanIt brings document editing, file conversion, compression, and writing into a single premium workspace so your workflow stays focused and efficient.</p>
 				</div>
 				<div className="landing-benefit-grid">
 					{benefitCards.map((benefit) => (
-						<div className="landing-benefit-card" key={benefit.title}>
+						<div className="landing-benefit-card" key={benefit.title} data-scroll-reveal>
 							<div className="landing-benefit-icon" aria-hidden="true">✦</div>
 							<h3>{benefit.title}</h3>
 							<p>{benefit.text}</p>
@@ -357,7 +494,7 @@ function LandingPage({ notice = '' }) {
 			</section>
 
 			<section className="landing-pricing landing-container" id="pricing" aria-labelledby="landing-pricing-title">
-				<div className="landing-section-heading compact">
+				<div className="landing-section-heading compact" data-scroll-reveal>
 					<div>
 						<p className="landing-eyebrow">PLANS</p>
 						<h2 id="landing-pricing-title">Flexible options for every workflow.</h2>
@@ -365,7 +502,7 @@ function LandingPage({ notice = '' }) {
 				</div>
 				<div className="landing-pricing-grid">
 					{plans.map((plan) => (
-						<div className="landing-price-card" key={plan.id}>
+						<div className="landing-price-card" key={plan.id} data-scroll-reveal>
 							<p className="landing-price-name">{plan.name}</p>
 							<div className="landing-price-row">
 								<span className="landing-price">₹{Number(plan.priceRupees).toLocaleString('en-IN', { maximumFractionDigits: 2 })}</span>
@@ -384,30 +521,30 @@ function LandingPage({ notice = '' }) {
 			</section>
 
 			<section className="landing-about landing-container section-anchor" id="about" aria-labelledby="landing-about-title">
-				<div className="landing-about-mark"><img src={logo} alt="" /><span>S19</span></div>
-				<div className="landing-about-copy">
-					<p className="landing-eyebrow">ABOUT S19</p>
+				<div className="landing-about-mark" data-scroll-reveal><img src={logo} alt="" /><span className="scanit-wordmark">ScanIt</span></div>
+				<div className="landing-about-copy" data-scroll-reveal>
+					<p className="landing-eyebrow">ABOUT <em className="scanit-wordmark">ScanIt</em></p>
 					<h2 id="landing-about-title">A calmer home for your documents.</h2>
-					<p>S19 combines document workflows and creative tools into one premium workspace. We focus on clarity, speed, and thoughtful design so your work feels easy from upload to export.</p>
+					<p>ScanIt combines document workflows and creative tools into one premium workspace. We focus on clarity, speed, and thoughtful design so your work feels easy from upload to export.</p>
 				</div>
-				<div className="landing-about-aside"><span>01</span><p>Simple by design.<br />Ready when you are.</p></div>
+				<div className="landing-about-aside" data-scroll-reveal><span>01</span><p>Simple by design.<br />Ready when you are.</p></div>
 			</section>
 
 			<section className="landing-cta landing-container" aria-labelledby="landing-cta-title">
-				<div>
+				<div data-scroll-reveal>
 					<p className="landing-eyebrow">MAKE SPACE FOR YOUR NEXT IDEA</p>
 					<h2 id="landing-cta-title">Ready to create something better?</h2>
 					<p>Bring your document workflow together and get more done with less friction.</p>
 				</div>
-				<Link className="landing-primary-button" to="/signup">Start Now <span aria-hidden="true">→</span></Link>
+				<Link className="landing-primary-button" to="/signup" data-scroll-reveal>Start Now <span aria-hidden="true">→</span></Link>
 			</section>
 
 			<footer className="landing-footer landing-container">
 				<button className={`landing-brand landing-home-logo${logoSpinKey ? ' is-spinning' : ''}`} type="button" onClick={handleLandingLogoClick} aria-label="Scroll to top of page">
 					<img key={logoSpinKey} src={logo} alt="" />
-					<span>S19</span>
+					<span className="scanit-wordmark">ScanIt</span>
 				</button>
-				<span>© 2026 S19. Made for clearer work.</span>
+				<span>© 2026 <em className="scanit-wordmark">ScanIt</em>. Made for clearer work.</span>
 				<Link to="/login">Log in <span aria-hidden="true">↗</span></Link>
 			</footer>
 		</main>

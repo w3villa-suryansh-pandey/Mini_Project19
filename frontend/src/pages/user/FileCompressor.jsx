@@ -1,12 +1,12 @@
 import { useEffect, useRef, useState } from 'react'
 import { useLocation, useNavigate } from 'react-router-dom'
-import WorkspaceHeader from '../../components/WorkspaceHeader.jsx'
 import { FeatureAccessNotice, useFeatureAccess } from '../../utils/featureAccess.jsx'
 import { loadFeatureWork, saveFeatureWork } from '../../utils/featureWork.js'
 
 
 const ACCEPTED_FILE_TYPES = '.jpg,.jpeg,.png,.webp,.bmp,.pdf'
 const IMAGE_TYPES = new Set(['image/jpeg', 'image/png', 'image/webp', 'image/bmp'])
+const COMPRESSION_ANIMATION_MS = 1500
 
 function formatFileSize(size) {
 	if (size < 1024) return `${size} B`
@@ -73,6 +73,11 @@ function getSizeSummary(originalSize, compressedSize) {
 	return 'The result is the same size as the original.'
 }
 
+function waitForCompressionAnimation(startedAt) {
+	const remaining = COMPRESSION_ANIMATION_MS - (performance.now() - startedAt)
+	return new Promise((resolve) => window.setTimeout(resolve, Math.max(0, remaining)))
+}
+
 function FileCompressor() {
 	const location = useLocation()
 	const navigate = useNavigate()
@@ -87,7 +92,10 @@ function FileCompressor() {
 	const [isDragging, setIsDragging] = useState(false)
 	const [notice, setNotice] = useState('')
 	const workSnapshotRef = useRef({ files, quality })
-	workSnapshotRef.current = { files, quality }
+
+	useEffect(() => {
+		workSnapshotRef.current = { files, quality }
+	}, [files, quality])
 
 	useEffect(() => {
 		let current = true
@@ -174,14 +182,18 @@ function FileCompressor() {
 		if (isCompressing) return
 		setIsCompressing(true)
 		setNotice('')
-		const pendingFiles = files
+		const pendingFiles = files.some((item) => item.status !== 'done' || !item.result)
+			? files.filter((item) => item.status !== 'done' || !item.result)
+			: files
 
 		for (const item of pendingFiles) {
+			const animationStartedAt = performance.now()
 			setFiles((current) => current.map((record) => (
 				record.id === item.id ? { ...record, status: 'compressing', error: '' } : record
 			)))
 			try {
 				const compressed = await compressFile(item.file, quality)
+				await waitForCompressionAnimation(animationStartedAt)
 				const previousUrl = downloadUrlsRef.current.get(item.id)
 				if (previousUrl) URL.revokeObjectURL(previousUrl)
 				const downloadUrl = URL.createObjectURL(compressed.blob)
@@ -192,6 +204,7 @@ function FileCompressor() {
 						: record
 				)))
 			} catch (error) {
+				await waitForCompressionAnimation(animationStartedAt)
 				setFiles((current) => current.map((record) => (
 					record.id === item.id
 						? { ...record, status: 'error', error: error.message || 'This file could not be compressed.' }
@@ -218,12 +231,47 @@ function FileCompressor() {
 	function handleDrop(event) {
 		event.preventDefault()
 		setIsDragging(false)
+		if (isCompressing) return
 		addFiles(event.dataTransfer.files)
+	}
+
+	const activeCompression = files.find((item) => item.status === 'compressing')
+		?? (isCompressing ? files.find((item) => item.status === 'ready') : null)
+	const readyFiles = files.filter((item) => item.status === 'done' && item.result)
+	const selectedFiles = files.filter((item) => item.status !== 'done' || !item.result)
+
+	function renderQualityControl() {
+		return (
+			<label className="compressor-quality">
+				<span>Image quality <strong>{Math.round(quality * 100)}%</strong></span>
+				<input
+					type="range"
+					min="35"
+					max="95"
+					value={Math.round(quality * 100)}
+					onChange={(event) => setQuality(Number(event.target.value) / 100)}
+					disabled={isCompressing}
+				/>
+				<span className="compressor-quality-hint">Lower quality usually means a smaller image. PDF files are optimized without changing page content.</span>
+			</label>
+		)
+	}
+
+	function renderDropActions(compressLabel) {
+		return (
+			<div className="compressor-drop-actions">
+				<button className="editor-open-button editor-save-button" type="button" onClick={compressFiles} disabled={isCompressing}>
+					{compressLabel}
+				</button>
+				<button className="editor-open-button compressor-add-more" type="button" onClick={() => fileInputRef.current?.click()}>
+					Add more files
+				</button>
+			</div>
+		)
 	}
 
 	return (
 		<main className="dashboard-layout file-compressor-page">
-			<WorkspaceHeader active="compressor" />
 			<section className="dashboard-content">
 
 				<div className="document-editor-main">
@@ -237,8 +285,8 @@ function FileCompressor() {
 
 					<section className="compressor-panel" aria-label="File compression workspace">
 						<div
-							className={`compressor-dropzone${isDragging ? ' is-dragging' : ''}`}
-							onDragEnter={(event) => { event.preventDefault(); setIsDragging(true) }}
+							className={`compressor-dropzone${isDragging ? ' is-dragging' : ''}${isCompressing ? ' is-compressing' : ''}`}
+							onDragEnter={(event) => { event.preventDefault(); if (!isCompressing) setIsDragging(true) }}
 							onDragOver={(event) => event.preventDefault()}
 							onDragLeave={(event) => {
 								if (!event.currentTarget.contains(event.relatedTarget)) setIsDragging(false)
@@ -255,93 +303,128 @@ function FileCompressor() {
 								disabled={isCompressing}
 								aria-label="Choose image or PDF files"
 							/>
-							<span className="compressor-upload-icon" aria-hidden="true">
-								<svg viewBox="0 0 32 32"><path d="M16 21V5m0 0-6 6m6-6 6 6M6 19v7h20v-7" /></svg>
-							</span>
-							<h2>Drop your files here</h2>
-							<p>Images and PDF documents are compressed locally in your browser.</p>
-							<button
-								className="editor-open-button"
-								type="button"
-								onClick={() => fileInputRef.current?.click()}
-								disabled={isCompressing}
-							>
-								Choose files
-							</button>
-							<span className="compressor-supported-types">JPG, PNG, WEBP, BMP, PDF</span>
-						</div>
-
-						{files.length > 0 && (
-							<div className="compressor-file-section">
-								<div className="compressor-list-heading">
-									<div>
-										<h2>Your files <span>({files.length})</span></h2>
-										<p>Adjust image quality, then compress your files.</p>
-									</div>
-									<button className="compressor-clear-button" type="button" onClick={clearFiles} disabled={isCompressing}>
-										Clear all
-									</button>
+							{activeCompression ? (
+								<div className="compressor-processing-display" role="status" aria-live="polite">
+									<span className="compressor-processing-animation compressor-processing-animation--large" aria-hidden="true">
+										<span className={`compressor-process-file ${getFileKind(activeCompression.file)}`}>
+											<span>{getFileKind(activeCompression.file) === 'pdf' ? 'PDF' : 'IMG'}</span>
+										</span>
+										<svg className="compressor-process-hammer" viewBox="0 0 36 36">
+											<path d="m7 6 13-2 7 6-7 9-7-3-6 2-3-4 5-7zM18 16l12 13" />
+										</svg>
+										<span className="compressor-process-impact" />
+									</span>
+									<h2>Compressing {activeCompression.file.name}</h2>
+									<p className="compressor-processing-copy">
+										Reducing {formatFileSize(activeCompression.file.size)} on your device…
+									</p>
 								</div>
-
-								<label className="compressor-quality">
-									<span>Image quality <strong>{Math.round(quality * 100)}%</strong></span>
-									<input
-										type="range"
-										min="35"
-										max="95"
-										value={Math.round(quality * 100)}
-										onChange={(event) => setQuality(Number(event.target.value) / 100)}
-										disabled={isCompressing}
-									/>
-									<span className="compressor-quality-hint">Lower quality usually means a smaller image. PDF files are optimized without changing page content.</span>
-								</label>
-
-								<ul className="compressor-file-list">
-									{files.map((item) => (
-										<li className="compressor-file-row" key={item.id}>
-											<span className={`compressor-file-type ${getFileKind(item.file)}`} aria-hidden="true">
-												{getFileKind(item.file) === 'pdf' ? 'PDF' : 'IMG'}
-											</span>
-											<div className="compressor-file-info">
-												<strong title={item.file.name}>{item.file.name}</strong>
-												<span>{formatFileSize(item.file.size)}{item.result ? ` → ${formatFileSize(item.result.blob.size)}` : ''}</span>
-												{item.error && <span className="compressor-error">{item.error}</span>}
-												{item.result && (
-													<span className={item.result.blob.size < item.file.size ? 'compressor-savings' : 'compressor-no-savings'}>
-														{getSizeSummary(item.file.size, item.result.blob.size)}
-													</span>
-												)}
-											</div>
-											{item.status === 'compressing' && <span className="compressor-item-status">Compressing…</span>}
-											{item.result && (
-								featureAccess.allowed
-									? <a className="editor-download-link compressor-download" href={item.result.downloadUrl} download={item.result.name}>Download</a>
-									: <button className="editor-download-link compressor-download" type="button" disabled>Locked</button>
-											)}
-											<button
-												className="compressor-remove-button"
-												type="button"
-												onClick={() => removeFile(item.id)}
-												disabled={isCompressing}
-												aria-label={`Remove ${item.file.name}`}
-											>
-												×
-											</button>
-										</li>
-									))}
-								</ul>
-
-								<div className="compressor-actions">
+							) : readyFiles.length > 0 && selectedFiles.length === 0 ? (
+								<div className="compressor-ready-display" role="status" aria-live="polite">
+									<span className="compressor-ready-icon" aria-hidden="true">
+										<svg viewBox="0 0 32 32"><path d="m7 16 6 6L25 9" /></svg>
+									</span>
+									<h2>{readyFiles.length === 1 ? 'Your file is ready to download' : 'Your files are ready to download'}</h2>
+									<p>Download your compressed {readyFiles.length === 1 ? 'file' : 'files'} in the box below.</p>
+									{renderQualityControl()}
+									{renderDropActions('Compress again')}
+								</div>
+							) : selectedFiles.length > 0 ? (
+								<div className="compressor-selected-display" aria-live="polite">
+									<span className="compressor-upload-icon" aria-hidden="true">
+										<svg viewBox="0 0 32 32"><path d="M16 21V5m0 0-6 6m6-6 6 6M6 19v7h20v-7" /></svg>
+									</span>
+									<h2>{selectedFiles.length === 1 ? 'File selected' : `${selectedFiles.length} files selected`}</h2>
+									<ul className="compressor-selected-files">
+										{selectedFiles.map((item) => (
+											<li key={item.id}>
+												<span className={`compressor-file-type ${getFileKind(item.file)}`} aria-hidden="true">
+													{getFileKind(item.file) === 'pdf' ? 'PDF' : 'IMG'}
+												</span>
+												<div>
+													<strong title={item.file.name}>{item.file.name}</strong>
+													<span>{formatFileSize(item.file.size)}</span>
+													{item.error && <span className="compressor-error">{item.error}</span>}
+												</div>
+												<button
+													className="compressor-remove-button"
+													type="button"
+													onClick={() => removeFile(item.id)}
+													disabled={isCompressing}
+													aria-label={`Remove ${item.file.name}`}
+												>
+													×
+												</button>
+											</li>
+										))}
+									</ul>
+									{renderQualityControl()}
+									{renderDropActions(selectedFiles.some((item) => item.status === 'error') ? 'Try compression again' : 'Compress files')}
+								</div>
+							) : (
+								<>
+									<span className="compressor-upload-icon" aria-hidden="true">
+										<svg viewBox="0 0 32 32"><path d="M16 21V5m0 0-6 6m6-6 6 6M6 19v7h20v-7" /></svg>
+									</span>
+									<h2>Drop your files here</h2>
+									<p>Images and PDF documents are compressed locally in your browser.</p>
 									<button
-										className="editor-open-button editor-save-button"
+										className="editor-open-button"
 										type="button"
-										onClick={compressFiles}
-										disabled={isCompressing || files.length === 0}
+										onClick={() => fileInputRef.current?.click()}
+										disabled={isCompressing}
 									>
-										{isCompressing ? 'Compressing files…' : files.every((item) => item.status === 'done') ? 'Compress again' : 'Compress files'}
+										Choose files
 									</button>
-								</div>
+									<span className="compressor-supported-types">JPG, PNG, WEBP, BMP, PDF</span>
+								</>
+							)}
+						</div>
+					</section>
+
+					<section className="compressor-results-panel" aria-label="Compressed files">
+						<div className="compressor-list-heading">
+							<div>
+								<h2>Compressed files <span>({readyFiles.length})</span></h2>
+								<p>{readyFiles.length ? 'Download or remove your compressed files.' : 'Your compressed files will appear here.'}</p>
 							</div>
+							{files.length > 0 && (
+								<button className="compressor-clear-button" type="button" onClick={clearFiles} disabled={isCompressing}>
+									Clear all
+								</button>
+							)}
+						</div>
+						{readyFiles.length > 0 ? (
+							<ul className="compressor-file-list">
+								{readyFiles.map((item) => (
+									<li className="compressor-file-row" key={item.id}>
+										<span className={`compressor-file-type ${getFileKind(item.file)}`} aria-hidden="true">
+											{getFileKind(item.file) === 'pdf' ? 'PDF' : 'IMG'}
+										</span>
+										<div className="compressor-file-info">
+											<strong title={item.result.name}>{item.result.name}</strong>
+											<span>{formatFileSize(item.file.size)} → {formatFileSize(item.result.blob.size)}</span>
+											<span className={item.result.blob.size < item.file.size ? 'compressor-savings' : 'compressor-no-savings'}>
+												{getSizeSummary(item.file.size, item.result.blob.size)}
+											</span>
+										</div>
+										{featureAccess.allowed
+											? <a className="editor-download-link compressor-download" href={item.result.downloadUrl} download={item.result.name}>Download</a>
+											: <button className="editor-download-link compressor-download" type="button" disabled>Locked</button>}
+										<button
+											className="compressor-remove-button"
+											type="button"
+											onClick={() => removeFile(item.id)}
+											disabled={isCompressing}
+											aria-label={`Remove ${item.result.name}`}
+										>
+											×
+										</button>
+									</li>
+								))}
+							</ul>
+						) : (
+							<p className="compressor-results-empty">No compressed files yet. Add a file above and compress it to see the result here.</p>
 						)}
 					</section>
 					<p className="compressor-notice" aria-live="polite">{notice}</p>

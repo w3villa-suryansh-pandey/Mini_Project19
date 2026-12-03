@@ -1,9 +1,9 @@
-S19 PROJECT ARCHITECTURE
+ScanIt PROJECT ARCHITECTURE
 ========================
 
 OVERVIEW
 --------
-S19 is a browser-based document workspace. The frontend is built with React
+ScanIt is a browser-based document workspace. The frontend is built with React
 and Vite. The backend is an Express API backed by MongoDB. Razorpay handles
 paid PDF-editing passes, and Google and Facebook provide optional sign-in.
 
@@ -70,6 +70,127 @@ Backend data and domain services
 
   backend/src/services/
     Contains reusable plan, subscription, email, and scheduled-job logic.
+
+
+AUTHENTICATION AND AUTHORIZATION ARCHITECTURE
+---------------------------------------------
+
+Authentication type
+  The application uses JWT authentication. It does not use Express server-side
+  sessions or Passport sessions. Google and Facebook are used as OAuth identity
+  providers only, with Passport session support disabled.
+
+Credential storage
+  After successful login, the backend signs a JWT with HS256 and the
+  AUTH_TOKEN_SECRET environment variable. The token contains the user ID in
+  its "sub" claim and expires after seven days.
+
+  The JWT is stored in the HTTP-only cookie "w3villa_session". The cookie is
+  root-path, has a seven-day max age, and uses SameSite=None plus the secure
+  flag in production. JavaScript cannot read or directly store the JWT.
+  Frontend requests include "credentials: include".
+
+  Browser sessionStorage stores only frontend cache values:
+  w3villa-user-session-verified, w3villa-admin-session-verified,
+  w3villa-current-user, and w3villa-user-subscription. These values improve
+  route rendering but cannot grant server access.
+
+
+EMAIL/PASSWORD AUTHENTICATION FLOW
+----------------------------------
+
+1. Signup
+   POST /api/auth/signup
+     -> frontend/src/services/api.js
+     -> auth.routes.js
+     -> auth.controller.js signUp()
+     -> validate name, email, password, and role
+     -> hash password with bcrypt
+     -> create a MongoDB User record
+     -> create an email-verification token
+     -> send the verification email
+
+2. Email verification
+   POST /api/auth/verify-email
+     -> validate the verification token
+     -> hash and look up the token in MongoDB
+     -> set emailVerifiedAt
+     -> remove the verification-token fields
+
+3. Login
+   POST /api/auth/login
+     -> validate input and accepted role
+     -> load the user and password hash
+     -> verify the password with bcrypt
+     -> verify isActive and emailVerifiedAt
+     -> verify that the account role matches the requested role
+     -> update lastLoginAt
+     -> sign an HS256 JWT containing { sub: user._id }
+     -> set the HTTP-only w3villa_session cookie
+     -> return public user and subscription data
+
+4. Authenticated API request
+   fetch() with credentials: "include"
+     -> cookie-parser reads w3villa_session
+     -> authenticate middleware requires the cookie
+     -> jwt.verify validates the signature and HS256 algorithm
+     -> payload.sub is looked up in MongoDB
+     -> account status and email verification are checked
+     -> req.user is populated
+     -> route controller executes
+
+   Relevant implementation:
+     backend/src/middleware/authenticate.js
+     backend/src/controllers/auth.controller.js
+
+5. Logout
+   POST /api/auth/logout
+     -> clear the w3villa_session cookie
+     -> clear frontend sessionStorage cache values
+
+6. Password recovery
+   POST /api/auth/forgot-password
+     -> find an active email/password account
+     -> generate a short-lived reset token
+     -> store its hash and expiry in MongoDB
+     -> email a frontend reset link
+
+   POST /api/auth/reset-password
+     -> verify the reset token and expiry
+     -> hash the new password
+     -> update the password
+     -> invalidate the reset token
+
+
+GOOGLE/FACEBOOK OAUTH FLOW
+--------------------------
+
+1. The frontend starts /api/auth/google or /api/auth/facebook.
+2. The backend creates a short-lived JWT state token containing a purpose,
+   nonce, and optional account-linking user ID.
+3. The state JWT is sent as an HTTP-only cookie and passed to the OAuth provider.
+4. The callback verifies that the query state matches the state cookie and
+   that the JWT is valid, unexpired, and has the expected purpose.
+5. Passport returns the provider profile. The backend resolves or creates the
+   local account, or links the provider to an existing authenticated account.
+6. The backend updates lastLoginAt and creates the same w3villa_session JWT
+   cookie used by email/password login.
+7. Passport is configured with session: false, so no server-side Passport
+   login session is created.
+
+
+ROUTE AUTHORIZATION
+-------------------
+
+  - authenticate middleware verifies the JWT and loads req.user.
+  - require-role middleware compares req.user.role against an allowed role.
+  - /api/auth/me supports the frontend's current-user check.
+  - User routes require a verified active user account.
+  - Admin routes require authenticate plus the "admin" role.
+  - Frontend ProtectedRoute optionally returns cached rendering state, but it
+    also verifies access against /api/auth/me when no cached route state exists.
+  - Server middleware is authoritative. Frontend cache values are not
+    authorization credentials.
 
 
 TYPICAL USER WORKFLOW

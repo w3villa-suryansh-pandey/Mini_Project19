@@ -1,8 +1,8 @@
-# S19 Release Notes
+# ScanIt Release Notes
 
 ## Version 1.0.0
 
-S19 is a browser-based workspace for working with PDFs, documents, presentations, and images. This release includes user and admin workspaces, account access controls, and subscription-based access to PDF editing.
+ScanIt is a browser-based workspace for working with PDFs, documents, presentations, and images. This release includes user and admin workspaces, account access controls, and subscription-based access to PDF editing.
 
 ### Workspace and interface
 

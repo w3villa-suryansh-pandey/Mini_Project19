@@ -1,6 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
-import WorkspaceHeader from '../../components/WorkspaceHeader.jsx'
 
 import {
 	confirmRazorpayPayment,
@@ -121,7 +120,7 @@ function Payment() {
 				order_id: checkout.order.id,
 				amount: checkout.order.amount,
 				currency: checkout.order.currency,
-				name: 'S19',
+				name: 'ScanIt',
 				description: checkout.description,
 				prefill: { email: checkout.email },
 				handler: (paymentDetails) => {
@@ -193,7 +192,6 @@ function Payment() {
 
 	return (
 		<main className="dashboard-layout">
-			<WorkspaceHeader active="payments" />
 			<section className="dashboard-content">
 				<div className="dashboard-main">
 					<div className="dashboard-welcome">

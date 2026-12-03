@@ -1,7 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
 import WebViewer from '@pdftron/webviewer'
-import WorkspaceHeader from '../../components/WorkspaceHeader.jsx'
 import { getUserSubscription } from '../../services/api.js'
 
 const APRYSE_LICENSE_KEY = import.meta.env.VITE_APRYSE_LICENSE_KEY
@@ -171,7 +170,6 @@ function DocumentEditor() {
 
 	return (
 		<main className="dashboard-layout">
-			<WorkspaceHeader active="editor" />
 			<section className="dashboard-content">
 
 				<div className="document-editor-main">

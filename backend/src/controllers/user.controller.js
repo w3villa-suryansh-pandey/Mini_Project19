@@ -108,10 +108,10 @@ async function downloadProfile(req, res) {
 	const pdf = new PDFDocument({ size: 'A4', margin: 56 })
 	res.set({
 		'Content-Type': 'application/pdf',
-		'Content-Disposition': 'attachment; filename="s19-profile.pdf"',
+		'Content-Disposition': 'attachment; filename="scanit-profile.pdf"',
 	})
 	pdf.pipe(res)
-	pdf.fontSize(24).fillColor('#173c32').text('S19 Profile')
+	pdf.fontSize(24).fillColor('#173c32').text('ScanIt Profile')
 	pdf.moveDown(0.4)
 	pdf.fontSize(10).fillColor('#68756f').text('Personal account details')
 	pdf.moveDown(1.5)

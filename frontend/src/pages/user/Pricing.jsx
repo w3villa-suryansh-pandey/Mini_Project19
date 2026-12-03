@@ -1,6 +1,5 @@
 import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
-import WorkspaceHeader from '../../components/WorkspaceHeader.jsx'
 import { getPricingPlans, getUserSubscription } from '../../services/api.js'
 
 
@@ -35,7 +34,6 @@ function Pricing() {
 
 	return (
 		<main className="dashboard-layout">
-			<WorkspaceHeader active="plans" />
 			<section className="dashboard-content">
 				<div className="dashboard-main">
 					<div className="dashboard-welcome pricing-welcome">

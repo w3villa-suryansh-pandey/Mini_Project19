@@ -1,6 +1,7 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useLayoutEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import logo from '../assets/logo.png'
+import { applyTheme } from '../services/theme.js'
 import {
 	cacheAdminSession,
 	cacheUserSession,
@@ -19,6 +20,10 @@ function ProtectedRoute({ children, requiredRole = 'admin' }) {
 			? 'allowed'
 			: 'checking'
 	))
+
+	useLayoutEffect(() => {
+		if (accessState === 'allowed') applyTheme('dark')
+	}, [accessState])
 
 	useEffect(() => {
 		const controller = new AbortController()
@@ -85,7 +90,7 @@ function ProtectedRoute({ children, requiredRole = 'admin' }) {
 					<img className="admin-access-mark" src={logo} alt="" />
 					<span>19</span>
 				</div>
-				<p className="admin-eyebrow">S19 {requiredRole.toUpperCase()}</p>
+				<p className="admin-eyebrow"><em className="scanit-wordmark">ScanIt</em> {requiredRole.toUpperCase()}</p>
 				<h1>{title}</h1>
 				<p>{message}</p>
 				{accessState !== 'checking' && <Link to="/">Return to sign in</Link>}

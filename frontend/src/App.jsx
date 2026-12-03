@@ -1,6 +1,7 @@
-import { lazy, Suspense, useEffect, useLayoutEffect, useState } from 'react'
+import { lazy, Suspense, useEffect, useState } from 'react'
 
 import ProtectedRoute from './components/ProtectedRoute.jsx'
+import WorkspaceHeader from './components/WorkspaceHeader.jsx'
 
 import { resendVerification, signIn, signUp, startFacebookLogin, startGoogleLogin } from './services/api.js'
 
@@ -11,7 +12,7 @@ import LandingPage from './pages/LandingPage.jsx'
 import './App.css'
 import { applyTheme } from './services/theme.js'
 
-import { Routes, Route, Link, useLocation, useNavigate } from 'react-router-dom'
+import { Routes, Route, Link, Outlet, useLocation, useNavigate } from 'react-router-dom'
 
 
 
@@ -125,6 +126,25 @@ const AUTH_ERROR_MESSAGES = {
 
 }
 
+function LazyPage({ Page }) {
+  return (
+    <Suspense fallback={<main className="route-loading" role="status">Loading page…</main>}>
+      <Page />
+    </Suspense>
+  )
+}
+
+function UserWorkspaceLayout() {
+  return (
+    <ProtectedRoute requiredRole="user">
+      <div className="dashboard-layout user-workspace-shell">
+        <WorkspaceHeader />
+        <Outlet />
+      </div>
+    </ProtectedRoute>
+  )
+}
+
 
 
 function LazyRoute({ Page, requiredRole }) {
@@ -152,10 +172,6 @@ function AuthPage({ notice, setNotice }) {
   const location = useLocation()
 
   const mode = location.pathname === '/login' ? 'login' : 'signup'
-
-  useLayoutEffect(() => {
-    applyTheme('light')
-  }, [mode])
 
   const [selectedRole, setSelectedRole] = useState('user')
 
@@ -245,7 +261,7 @@ function AuthPage({ notice, setNotice }) {
 
         const result = await signIn(credentials)
 
-        applyTheme('light')
+        applyTheme('dark')
 
         navigate(result.user.role === 'admin' ? '/admin' : '/home', { replace: true })
 
@@ -323,13 +339,13 @@ function AuthPage({ notice, setNotice }) {
 
       <header className="w3-brand-header">
 
-        <Link className="w3-brand" to="/" aria-label="S19 home">
+        <Link className="w3-brand" to="/" aria-label="ScanIt home">
 
           <span className="w3-brand-wordmark">
 
             <img className="w3-brand-mark" src={logo} alt="" />
 
-            <span className="w3-brand-name">S19</span>
+            <span className="w3-brand-name scanit-wordmark">ScanIt</span>
 
           </span>
 
@@ -621,7 +637,7 @@ function AuthPage({ notice, setNotice }) {
 
           <p className="switch-prompt">
 
-            {isSignup ? 'Already have an account?' : 'New to S19?'}{' '}
+            {isSignup ? 'Already have an account?' : <>New to <em className="scanit-wordmark">ScanIt</em>?</>}{' '}
 
             <button type="button" onClick={() => changeMode(isSignup ? 'login' : 'signup')}>
 
@@ -637,9 +653,9 @@ function AuthPage({ notice, setNotice }) {
 
         <footer className="form-footer">
 
-          <span>© 2026 S19</span>
+          <span>© 2026 <em className="scanit-wordmark">ScanIt</em></span>
 
-          <a href="mailto:hello@s19.example">Need help?</a>
+          <a href="mailto:hello@scanit.example">Need help?</a>
 
         </footer>
 
@@ -692,17 +708,19 @@ function App() {
           <ResetPassword />
         </Suspense>
       } />
-      <Route path="/profile" element={<LazyRoute requiredRole="user" Page={UserProfile} />} />
-      <Route path="/home" element={<LazyRoute requiredRole="user" Page={WorkspaceHome} />} />
-      <Route path="/dashboard" element={<LazyRoute requiredRole="user" Page={UserDashboard} />} />
-      <Route path="/pricing" element={<LazyRoute requiredRole="user" Page={Pricing} />} />
-      <Route path="/payment" element={<LazyRoute requiredRole="user" Page={Payment} />} />
-      <Route path="/editor" element={<LazyRoute requiredRole="user" Page={PrimePdfEditor} />} />
-      <Route path="/presentation" element={<LazyRoute requiredRole="user" Page={PresentationStudio} />} />
-      <Route path="/compressor" element={<LazyRoute requiredRole="user" Page={FileCompressor} />} />
-      <Route path="/converter" element={<LazyRoute requiredRole="user" Page={FileConverter} />} />
-      <Route path="/writing-pad" element={<LazyRoute requiredRole="user" Page={WritingPad} />} />
-      <Route path="/image-tools" element={<LazyRoute requiredRole="user" Page={ImageTools} />} />
+      <Route element={<UserWorkspaceLayout />}>
+        <Route path="/profile" element={<LazyPage Page={UserProfile} />} />
+        <Route path="/home" element={<LazyPage Page={WorkspaceHome} />} />
+        <Route path="/dashboard" element={<LazyPage Page={UserDashboard} />} />
+        <Route path="/pricing" element={<LazyPage Page={Pricing} />} />
+        <Route path="/payment" element={<LazyPage Page={Payment} />} />
+        <Route path="/editor" element={<LazyPage Page={PrimePdfEditor} />} />
+        <Route path="/presentation" element={<LazyPage Page={PresentationStudio} />} />
+        <Route path="/compressor" element={<LazyPage Page={FileCompressor} />} />
+        <Route path="/converter" element={<LazyPage Page={FileConverter} />} />
+        <Route path="/writing-pad" element={<LazyPage Page={WritingPad} />} />
+        <Route path="/image-tools" element={<LazyPage Page={ImageTools} />} />
+      </Route>
       <Route path="/admin" element={<LazyRoute requiredRole="admin" Page={AdminDashboard} />} />
       <Route path="/admin/users" element={<LazyRoute requiredRole="admin" Page={AdminUsers} />} />
       <Route path="/admin/users/:userId" element={<LazyRoute requiredRole="admin" Page={AdminUserDetails} />} />

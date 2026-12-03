@@ -1,4 +1,4 @@
-"""Isolated PyMuPDF worker for S19 PDF inspection and version processing."""
+"""Isolated PyMuPDF worker for ScanIt PDF inspection and version processing."""
 
 import base64
 import json

@@ -1,7 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useLocation, useNavigate } from 'react-router-dom'
 import { createWorker } from 'tesseract.js'
-import WorkspaceHeader from '../../components/WorkspaceHeader.jsx'
 import { FeatureAccessNotice, useFeatureAccess } from '../../utils/featureAccess.jsx'
 import { loadFeatureWork, saveFeatureWork } from '../../utils/featureWork.js'
 
@@ -357,7 +356,6 @@ function ImageTools() {
 
   return (
     <main className="dashboard-layout image-tools-layout">
-      <WorkspaceHeader active="/image-tools" />
       <section className="dashboard-content">
 
         <div className="dashboard-main image-tools-main">

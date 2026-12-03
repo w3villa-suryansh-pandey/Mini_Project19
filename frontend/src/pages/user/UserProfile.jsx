@@ -1,7 +1,6 @@
 import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 
-import WorkspaceHeader from '../../components/WorkspaceHeader.jsx'
 import { getAddressFromCoordinates } from '../../services/location.service.js'
 import {
 	downloadUserProfile,
@@ -292,7 +291,7 @@ async function fillAddressFromCurrentLocation() {
 			const downloadUrl = URL.createObjectURL(profileFile)
 			const downloadLink = document.createElement('a')
 			downloadLink.href = downloadUrl
-			downloadLink.download = 's19-profile.pdf'
+			downloadLink.download = 'scanit-profile.pdf'
 			downloadLink.click()
 			setTimeout(() => URL.revokeObjectURL(downloadUrl), 0)
 		} catch (error) {
@@ -324,7 +323,6 @@ async function fillAddressFromCurrentLocation() {
 
 	return (
 		<div className="dashboard-layout profile-layout">
-			<WorkspaceHeader active="profile" />
 			<main className="profile-page">
 			<div className="profile-main">
 				<div className="profile-page-heading">

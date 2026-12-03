@@ -54,7 +54,7 @@ export default function ResetPassword() {
   return (
     <main className="password-page">
       <div className="password-card">
-        <Link to="/" className="password-brand">S19</Link>
+        <Link to="/" className="password-brand scanit-wordmark">ScanIt</Link>
 
         <div className="password-icon" aria-hidden="true">🔒</div>
 
