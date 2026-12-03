@@ -190,9 +190,8 @@ function LandingPage({ notice = '' }) {
 		revealTargets.forEach((target) => revealObserver.observe(target))
 		return () => {
 			revealObserver.disconnect()
-			page.classList.remove('has-scroll-reveals')
 		}
-	}, [])
+	}, [plans])
 
 	useEffect(() => {
 		const section = featureSectionRef.current
