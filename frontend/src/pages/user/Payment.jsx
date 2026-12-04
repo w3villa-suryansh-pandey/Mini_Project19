@@ -10,6 +10,32 @@ import {
 
 let razorpayScriptPromise
 
+const currencyFormat = new Intl.NumberFormat('en-IN', {
+	style: 'currency',
+	currency: 'INR',
+	maximumFractionDigits: 2,
+})
+
+function formatAmount(amountInPaise) {
+	if (amountInPaise === null || amountInPaise === undefined || amountInPaise === '') return '—'
+	const amount = Number(amountInPaise)
+	if (!Number.isFinite(amount)) return '—'
+	return currencyFormat.format(amount / 100)
+}
+
+function formatDateTime(value) {
+	if (!value) return '—'
+	const date = new Date(value)
+	if (Number.isNaN(date.getTime())) return '—'
+	return date.toLocaleString(undefined, {
+		year: 'numeric',
+		month: 'short',
+		day: 'numeric',
+		hour: 'numeric',
+		minute: '2-digit',
+	})
+}
+
 function loadRazorpay() {
 	if (window.Razorpay) return Promise.resolve()
 	if (!razorpayScriptPromise) {
@@ -39,6 +65,7 @@ function loadRazorpay() {
 function Payment() {
 	const pendingPaymentRef = useRef(null)
 	const [preparedCheckout, setPreparedCheckout] = useState(null)
+	const [paymentReceipt, setPaymentReceipt] = useState(null)
 	const searchParams = new URLSearchParams(window.location.search)
 	const selectedPlanId = searchParams.get('plan')
 	const [plans, setPlans] = useState([])
@@ -161,6 +188,17 @@ function Payment() {
 					pendingPaymentRef.current = null
 					setIsPaymentPending(false)
 					setIsRazorpayTestMode(false)
+					if (result.subscription.active) {
+						setPaymentReceipt({
+							planName: result.subscription.planName || selectedPlan?.name || 'Your plan',
+							amountInPaise: result.payment?.amountInPaise ?? result.subscription.amountInPaise,
+							paymentId: result.payment?.id || '',
+							startsAt: result.subscription.startsAt,
+							expiresAt: result.subscription.expiresAt,
+						})
+					} else {
+						setPaymentReceipt(null)
+					}
 					setNotice(result.subscription.active
 						? 'Payment confirmed. Your PDF editing pass is active.'
 						: 'Payment was confirmed, but no active pass was returned. Refresh your subscription status or contact support.')
@@ -187,7 +225,10 @@ function Payment() {
 	}
 
 	const formattedExpiry = subscription?.expiresAt
-		? new Date(subscription.expiresAt).toLocaleString()
+		? formatDateTime(subscription.expiresAt)
+		: ''
+	const formattedActivation = subscription?.startsAt
+		? formatDateTime(subscription.startsAt)
 		: ''
 
 	return (
@@ -200,12 +241,61 @@ function Payment() {
 						<p>Purchase a pass to unlock edited PDF downloads.</p>
 					</div>
 					{notice && <p className="payment-notice" role="status">{notice}</p>}
-					{subscription?.active && (
+					{paymentReceipt && (
+						<section className="payment-verified-slip" aria-labelledby="payment-verified-title" aria-live="polite">
+							<header className="payment-verified-head">
+								<span className="payment-verified-mark" aria-hidden="true">✓</span>
+								<div className="payment-verified-copy">
+									<p className="payment-verified-eyebrow">PAYMENT VERIFIED</p>
+									<h2 id="payment-verified-title">{paymentReceipt.planName} activated</h2>
+									<p>Razorpay verified your payment and your plan is now active.</p>
+								</div>
+								<span className="payment-verified-status">ACTIVE</span>
+							</header>
+							<dl className="payment-verified-details">
+								<div>
+									<dt>Plan</dt>
+									<dd>{paymentReceipt.planName}</dd>
+								</div>
+								<div>
+									<dt>Amount paid</dt>
+									<dd>{formatAmount(paymentReceipt.amountInPaise)}</dd>
+								</div>
+								<div>
+									<dt>Payment reference</dt>
+									<dd>{paymentReceipt.paymentId || 'Verified by Razorpay'}</dd>
+								</div>
+								<div>
+									<dt>Activated at</dt>
+									<dd>{formatDateTime(paymentReceipt.startsAt)}</dd>
+								</div>
+								<div>
+									<dt>Deactivates at</dt>
+									<dd>{formatDateTime(paymentReceipt.expiresAt)}</dd>
+								</div>
+							</dl>
+							<div className="payment-verified-footer">
+								<p>Your plan remains active until the deactivation time shown above. Keep this confirmation for your records.</p>
+								<Link to="/dashboard">Go to dashboard <span aria-hidden="true">→</span></Link>
+							</div>
+						</section>
+					)}
+					{!paymentReceipt && subscription?.active && (
 						<section className="workspace-notice subscription-active-notice" aria-labelledby="subscription-active-title">
 							<span className="subscription-active-mark" aria-hidden="true">✓</span>
 							<div>
 								<h2 id="subscription-active-title">PDF editing pass active</h2>
 								<p>{subscription.planName || subscription.planId} · Access ends {formattedExpiry}</p>
+								<dl className="subscription-active-dates">
+									<div>
+										<dt>Activated</dt>
+										<dd>{formattedActivation}</dd>
+									</div>
+									<div>
+										<dt>Deactivates</dt>
+										<dd>{formattedExpiry}</dd>
+									</div>
+								</dl>
 							</div>
 						</section>
 					)}

@@ -208,7 +208,17 @@ async function confirmRazorpayPayment(req, res) {
 	const savedPayment = await saveCapturedPayment(order, payment)
 	if (!savedPayment) return respondWithError(res, 400, 'The captured payment does not match the order.')
 
-	return res.json({ subscription: subscriptionDetails(await findActiveSubscription(userId)) })
+	return res.json({
+		subscription: subscriptionDetails(await findActiveSubscription(userId)),
+		payment: {
+			id: payment.id,
+			orderId: order.id,
+			amountInPaise: payment.amount,
+			currency: String(payment.currency).toLowerCase(),
+			status: payment.status,
+			verifiedAt: new Date().toISOString(),
+		},
+	})
 }
 
 async function getSubscription(req, res) {
